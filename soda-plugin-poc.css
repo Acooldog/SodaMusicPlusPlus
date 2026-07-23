@@ -315,30 +315,6 @@
   color: rgba(255, 255, 255, 0.92);
 }
 
-.soda-plugin-download-back {
-  width: 36px;
-  height: 36px;
-  padding: 6px;
-  border: 0;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: rgba(255, 255, 255, 0.7);
-  background: transparent;
-  cursor: pointer;
-}
-
-.soda-plugin-download-back:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.soda-plugin-download-back svg {
-  width: 20px;
-  height: 20px;
-}
-
 .soda-plugin-download-tabs {
   display: flex;
   gap: 24px;

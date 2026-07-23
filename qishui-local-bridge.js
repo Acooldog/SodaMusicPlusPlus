@@ -12,6 +12,14 @@ const PORT = 18765;
 const MAX_BODY_BYTES = 256 * 1024;
 const RESTORE_TIMEOUT_MS = 180000;
 const sseClients = new Set();
+const bridgeLogPath = path.join(__dirname, 'debug', 'qishui-bridge.log');
+
+function bridgeLog(event, detail = {}) {
+  try {
+    fs.mkdirSync(path.dirname(bridgeLogPath), { recursive: true });
+    fs.appendFileSync(bridgeLogPath, `${JSON.stringify({ at: new Date().toISOString(), event, detail })}\n`);
+  } catch (_) {}
+}
 
 function firstExisting(paths) {
   return paths.find(candidate => candidate && fs.existsSync(candidate));
@@ -132,6 +140,16 @@ function runRestore(input, jobId) {
     throw new Error('trackId or metadata is required');
   }
 
+  bridgeLog('restore-start', {
+    jobId,
+    trackId,
+    title,
+    artist,
+    album,
+    quality,
+    outputDir,
+  });
+
   emitDownloadEvent('download-started', input, jobId, {
     status: 'downloading',
     progress: 0,
@@ -140,6 +158,12 @@ function runRestore(input, jobId) {
 
   const runtime = resolveRuntime();
   if (!runtime.script || !runtime.lmdb || !runtime.device) {
+    bridgeLog('restore-dependencies-missing', {
+      jobId,
+      script: Boolean(runtime.script),
+      lmdb: Boolean(runtime.lmdb),
+      device: Boolean(runtime.device),
+    });
     throw new Error('local restore dependencies are missing');
   }
   fs.mkdirSync(outputDir, { recursive: true });
@@ -195,6 +219,7 @@ function runRestore(input, jobId) {
         phase: '\u6062\u590d\u8d85\u65f6',
         error: '\u672c\u5730\u6062\u590d\u8d85\u65f6',
       });
+      bridgeLog('restore-timeout', { jobId, outputDir });
       reject(new Error('local restore timed out'));
     }, RESTORE_TIMEOUT_MS);
     child.stdout.on('data', data => { stdout += data.toString(); });
@@ -210,6 +235,7 @@ function runRestore(input, jobId) {
         phase: '\u542f\u52a8\u6062\u590d\u8fdb\u7a0b\u5931\u8d25',
         error: error?.message || String(error),
       });
+      bridgeLog('restore-process-error', { jobId, message: error?.message || String(error) });
       reject(error);
     });
     child.once('close', code => {
@@ -236,6 +262,13 @@ function runRestore(input, jobId) {
           validated: result?.validated === true,
           size: result?.size || 0,
         });
+        bridgeLog('restore-finished', {
+          jobId,
+          chunkId: result?.chunkId || '',
+          output: result?.output || '',
+          validated: result?.validated === true,
+          size: result?.size || 0,
+        });
         resolve(result || { ok: true });
         return;
       }
@@ -246,6 +279,7 @@ function runRestore(input, jobId) {
         phase: '\u6062\u590d\u5931\u8d25',
         error,
       });
+      bridgeLog('restore-failed', { jobId, error, outputDir });
       reject(new Error(error));
     });
   });
@@ -293,6 +327,7 @@ const server = http.createServer(async (request, response) => {
         error: error?.message || String(error),
       });
     }
+    bridgeLog('request-failed', { jobId, message: error?.message || String(error) });
     sendJson(response, 400, { ok: false, error: error?.message || String(error) });
   }
 });
@@ -314,5 +349,6 @@ server.on('error', error => {
 });
 
 server.listen(PORT, HOST, () => {
+  bridgeLog('bridge-started', { host: HOST, port: PORT });
   console.log(`[QiShuiBridge] listening on http://${HOST}:${PORT}`);
 });

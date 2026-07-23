@@ -1,5 +1,5 @@
 (() => {
-  const version = '5';
+  const version = '6';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -346,17 +346,9 @@
 
     const header = document.createElement('div');
     header.className = 'soda-plugin-download-header';
-    const back = document.createElement('button');
-    back.className = 'soda-plugin-download-back';
-    back.type = 'button';
-    back.title = '\u8fd4\u56de';
-    const backIcon = createNativeChevron();
-    backIcon.style.transform = 'rotate(180deg)';
-    back.appendChild(backIcon);
-    back.addEventListener('click', closeDownloadPage);
     const title = document.createElement('h1');
     title.textContent = '\u4e0b\u8f7d\u5217\u8868';
-    header.append(back, title);
+    header.appendChild(title);
 
     const tabs = document.createElement('div');
     tabs.className = 'soda-plugin-download-tabs';
@@ -458,7 +450,7 @@
       const title = document.createElement('div');
       title.className = 'title';
       title.setAttribute('data-v-3da62666', '');
-      title.textContent = '\u63d2\u4ef6\u4e0b\u8f7d\u533a';
+      title.textContent = '\u4e0b\u8f7d\u533a';
       const item = document.createElement('div');
       item.className = 'item simple';
       item.setAttribute('data-v-3da62666', '');
@@ -487,6 +479,11 @@
         if (target?.closest(`[${sidebarSectionMarker}]`)) return;
         if (target?.closest('.item')) closeDownloadPage();
       }, true);
+    }
+    if (!document.__sodaPluginDownloadHistoryBound) {
+      document.__sodaPluginDownloadHistoryBound = true;
+      window.addEventListener('popstate', closeDownloadPage);
+      window.addEventListener('hashchange', closeDownloadPage);
     }
     connectDownloadEvents();
   }
@@ -1173,14 +1170,21 @@
   function capturePlayable(event) {
     const target = event.target instanceof Element ? event.target : null;
     const button = findOverflowButton(target);
-    if (!button) return;
+    const row = target?.closest('.row');
+    const rowPlayable = playableFromRow(row);
+    if (!button && !rowPlayable) return;
+    if (!button) {
+      lastRow = row;
+      lastPlayable = rowPlayable;
+      debugLog('row-click-context', { row: describeElement(row), playable: summarizePlayable(rowPlayable) });
+      return;
+    }
     const icon = String(componentProp(button, 'icon') || '').toLowerCase();
     const marker = `${icon} ${button.className} ${button.getAttribute('aria-label') || ''}`.toLowerCase();
     if (icon && !/(three|more|ellipsis|overflow|dot)/.test(marker)) return;
-    const row = button.closest('.row');
     const player = button.closest('.bottom-player, [class*="bottom-player"]');
     const playerPlayable = playableFromPlayer(player);
-    const playable = componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button)
+    const playable = rowPlayable || componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button)
       || playableFromAttributes(row) || playableFromRow(row) || playerPlayable;
     lastPlayable = playable;
     lastMoreButton = button;
@@ -1212,7 +1216,9 @@
         || text.includes('\u6b4c\u66f2\u4fe1\u606f\u53cd\u9988')
         || text.includes('\u4e3e\u62a5\u6b4c\u66f2');
     });
-    const playable = lastPlayable || componentPlayable(lastMoreButton) || componentPlayable(lastRow);
+    const currentPlayer = lastMoreButton?.closest('.bottom-player, [class*="bottom-player"]');
+    const playable = playableFromRow(lastRow) || playableFromPlayer(currentPlayer)
+      || componentPlayable(lastMoreButton) || componentPlayable(lastRow) || lastPlayable;
     const debugKey = `${state.enabled}:${Boolean(nativeMenu)}:${Boolean(playable)}`;
     if (debugKey !== lastMenuDebugKey) {
       lastMenuDebugKey = debugKey;
@@ -1257,7 +1263,10 @@
           return;
         }
         lastPlayable = selected;
-        startDownload(selected, lastRow);
+        const selectedRow = context?.source === 'song-row'
+          ? context.element
+          : context?.element?.closest?.('.row') || null;
+        startDownload(selected, selectedRow);
       }, 0);
     });
     const menuItems = [...nativeMenu.querySelectorAll('.menu-item')];
@@ -1289,7 +1298,12 @@
   }
 
   async function startDownload(playable, row) {
-    if (!playable || state.downloading) return;
+    if (!playable) return;
+    if (state.downloading) {
+      debugLog('download-skipped-busy', { playable: summarizePlayable(playable) });
+      showPluginToast('\u4e0a\u4e00\u4e2a\u4e0b\u8f7d\u4ecd\u5728\u8fdb\u884c');
+      return;
+    }
     state.downloading = true;
     const jobId = makeJobId();
     const title = playable.name || '\u672a\u77e5\u6b4c\u66f2';
