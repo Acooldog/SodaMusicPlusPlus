@@ -419,6 +419,14 @@
     for (const [name, value] of [['title', input.title], ['artist', input.artist], ['album', input.album]]) {
       if (value) args.push(`--${name}`, value);
     }
+    debugLog('cache-query', {
+      mode: input.trackId ? 'track-id' : 'metadata',
+      trackId: input.trackId || '',
+      title: input.title || '',
+      artist: input.artist || '',
+      album: input.album || '',
+      quality: input.quality,
+    });
     return new Promise((resolve, reject) => {
       let stdout = '';
       let stderr = '';
@@ -851,9 +859,18 @@
     }
     const qualitySelected = await selectNativeQuality(state.quality, playable);
     if (!qualitySelected) {
-      throw new Error('\u672a\u627e\u5230\u539f\u751f\u97f3\u8d28\u9009\u62e9\u5668\uff0c\u672a\u5f00\u59cb\u7f13\u5b58');
+      debugLog('quality-selector-fallback', {
+        quality: state.quality,
+        reason: 'native-quality-control-not-found',
+        action: 'query-cache-by-metadata',
+      });
     }
-    debugLog('native-cache-quality-selected', { trackId: playable.id, quality: state.quality });
+    debugLog('native-cache-quality-result', {
+      trackId: playable.id,
+      quality: state.quality,
+      selected: qualitySelected,
+      mode: qualitySelected ? 'native-control' : 'metadata-cache-query',
+    });
     await delay(1500);
   }
 
@@ -873,7 +890,12 @@
         artist: (playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '),
         album: playable.album?.name || '',
       });
-      debugLog('restore-finished', { trackId: playable.id, quality: state.quality, output: result.output || '' });
+      debugLog('restore-finished', {
+        trackId: playable.id,
+        chunkId: result.chunkId || '',
+        quality: state.quality,
+        output: result.output || '',
+      });
       showPluginToast(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
     } catch (error) {
       debugLog('download-error', { message: error?.message || String(error), playable: summarizePlayable(playable), quality: state.quality });
