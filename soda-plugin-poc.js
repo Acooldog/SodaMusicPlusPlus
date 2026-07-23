@@ -596,7 +596,9 @@
     if (!resolved || typeof resolved !== 'object' || seen.has(resolved) || depth > 2) return undefined;
     if (typeof Element !== 'undefined' && resolved instanceof Element) return undefined;
     seen.add(resolved);
-    if (resolved.id !== undefined && resolved.id !== null && resolved.id !== '') return resolved;
+    const hasPlayableMetadata = resolved.name || resolved.media_type || resolved.artists || resolved.album
+      || resolved.cover_url || resolved.bit_rates || resolved.duration !== undefined;
+    if (resolved.id !== undefined && resolved.id !== null && resolved.id !== '' && hasPlayableMetadata) return resolved;
     for (const key of ['playable', 'currentPlayable', 'track', 'song', 'item', 'data', 'music', 'media', 'entity', 'resource', 'currentTrack']) {
       const candidate = unwrapPlayable(resolved[key], seen, depth + 1);
       if (candidate) return candidate;
