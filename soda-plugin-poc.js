@@ -9,6 +9,7 @@
   const itemScope = 'data-v-fd51c153';
   const cardScope = 'data-v-3210cc0c';
   const pluginTitle = '\u63d2\u4ef6';
+  const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
   const storageKey = 'soda-plugin-download-settings-v2';
   const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'hi_res', 'adapt', 'adapt_lower', 'adapt_lowest'];
   const qualityLabels = {
@@ -29,6 +30,18 @@
   let lastMoreButton;
   let choiceMenu;
   let boundPageHooks = false;
+  let lastMenuDebugKey;
+
+  function debugLog(event, detail = {}) {
+    const record = { at: new Date().toISOString(), event, detail };
+    try {
+      const previous = JSON.parse(localStorage.getItem('soda-plugin-debug-log-v1') || '[]');
+      const entries = Array.isArray(previous) ? previous.slice(-39) : [];
+      entries.push(record);
+      localStorage.setItem('soda-plugin-debug-log-v1', JSON.stringify(entries));
+    } catch (_) {}
+    try { console.info('[SodaPlugin]', event, detail); } catch (_) {}
+  }
 
   function loadState() {
     const defaults = { enabled: false, quality: 'highest', directory: 'C:/QiShuiDownload' };
@@ -75,6 +88,22 @@
     return element;
   }
 
+  function createNativeChevron() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('width', '24');
+    svg.setAttribute('height', '24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('fill', 'currentColor');
+    path.setAttribute('fill-rule', 'evenodd');
+    path.setAttribute('clip-rule', 'evenodd');
+    path.setAttribute('d', 'M8.47 5.47a.75.75 0 0 0 0 1.06L13.94 12l-5.47 5.47a.75.75 0 1 0 1.06 1.06l6-6a.75.75 0 0 0 0-1.06l-6-6a.75.75 0 0 0-1.06 0');
+    svg.appendChild(path);
+    return svg;
+  }
+
   function getSettingsUi() {
     const root = document.querySelector('.setting');
     const nav = root?.querySelector('.nav');
@@ -113,18 +142,12 @@
     if (ui.nav.__sodaPluginNavBound) return;
     ui.nav.__sodaPluginNavBound = true;
     ui.nav.addEventListener('click', event => {
-      if (!event.target.closest(`[${navMarker}]`)) ui.root.removeAttribute(pluginActiveMarker);
-    }, true);
-    const observer = new MutationObserver(() => {
-      const pluginNav = ui.nav.querySelector(`[${navMarker}]`);
-      if (pluginNav && ui.root.hasAttribute(pluginActiveMarker)) {
-        ui.nav.querySelectorAll('.nav-item').forEach(item => {
-          if (item !== pluginNav) item.classList.remove('active');
-        });
-        pluginNav.classList.add('active');
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(`[${navMarker}]`)) {
+        ui.root.removeAttribute(pluginActiveMarker);
+        ui.nav.querySelector(`[${navMarker}]`)?.classList.remove('active');
       }
-    });
-    observer.observe(ui.nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    }, true);
   }
 
   function coverUrl(playable) {
@@ -181,7 +204,7 @@
     value.textContent = subtitle;
     const chevron = scopedElement('span', itemScope, 'chevron-right soda-plugin-chevron');
     chevron.setAttribute('aria-hidden', 'true');
-    chevron.textContent = '>';
+    chevron.appendChild(createNativeChevron());
     left.appendChild(label);
     right.append(value, chevron);
     row.append(left, right);
@@ -222,6 +245,7 @@
       createRow('enabled', '\u4e0b\u8f7d\u97f3\u4e50', state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'),
       createRow('quality', '\u9009\u62e9\u4e0b\u8f7d\u97f3\u8d28', qualityLabels[state.quality] || state.quality),
       createRow('directory', '\u8bbe\u7f6e\u4e0b\u8f7d\u76ee\u5f55', state.directory),
+      createRow('github', 'GitHub\u5f00\u6e90\u4ed3\u5e93', 'Acooldog/QiShuiMusicPlugins'),
     );
     section.append(title, media, card);
     return section;
@@ -291,6 +315,161 @@
     }, 0);
   }
 
+  function getNodeRuntime() {
+    try {
+      const nodeRequire = typeof window.require === 'function'
+        ? window.require
+        : typeof require === 'function' ? require : null;
+      if (!nodeRequire) return null;
+      return {
+        childProcess: nodeRequire('child_process'),
+        fs: nodeRequire('fs'),
+        os: nodeRequire('os'),
+        path: nodeRequire('path'),
+        process: nodeRequire('process'),
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function firstExisting(runtime, paths) {
+    return paths.find(candidate => candidate && runtime.fs.existsSync(candidate));
+  }
+
+  function resolveRestoreRuntime(runtime) {
+    const executableDir = runtime.path.dirname(runtime.process.execPath);
+    const installRoot = runtime.path.resolve(executableDir, '..');
+    let packageVersion = '3.6.1';
+    try {
+      const configPath = runtime.path.join(installRoot, 'Packages', 'config.json');
+      const config = JSON.parse(runtime.fs.readFileSync(configPath, 'utf8'));
+      if (typeof config.latestVersion === 'string' && /^[0-9.]+$/.test(config.latestVersion)) {
+        packageVersion = config.latestVersion;
+      }
+    } catch (_) {}
+    const packageRoot = runtime.path.join(installRoot, 'Packages', packageVersion);
+    const home = runtime.process.env.USERPROFILE || runtime.os.homedir();
+    const temp = runtime.os.tmpdir();
+    return {
+      script: firstExisting(runtime, [
+        runtime.path.join(home, '.codex', 'skills', 'qishui-music', 'scripts', 'restore_cache.js'),
+      ]),
+      lmdb: firstExisting(runtime, [
+        runtime.path.join(temp, 'qishui-lmdb-reader', 'node_modules', 'lmdb'),
+        runtime.path.join(temp, 'soda-lmdb-reader', 'node_modules', 'lmdb'),
+      ]),
+      device: firstExisting(runtime, [
+        runtime.path.join(packageRoot, 'app.asar.unpacked', 'device.node'),
+      ]),
+      ffmpeg: firstExisting(runtime, [
+        'M:\\ffmpeg-6.0-full_build\\ffmpeg-6.0-full_build\\bin\\ffmpeg.exe',
+      ]) || 'ffmpeg',
+      node: firstExisting(runtime, [
+        runtime.path.join(runtime.process.env.ProgramFiles || 'C:\\Program Files', 'nodejs', 'node.exe'),
+      ]) || 'node',
+      cacheDir: runtime.path.join(
+        runtime.process.env.APPDATA || runtime.path.join(home, 'AppData', 'Roaming'),
+        'SodaMusic',
+        'LunaCacheV2',
+      ),
+    };
+  }
+
+  function restoreFromRenderer(input) {
+    const runtime = getNodeRuntime();
+    if (!runtime) return Promise.reject(new Error('\u5f53\u524d\u5ba2\u6237\u7aef\u672a\u63d0\u4f9b\u672c\u5730\u63d2\u4ef6\u8fd0\u884c\u65f6'));
+    const paths = resolveRestoreRuntime(runtime);
+    if (!paths.script || !paths.lmdb || !paths.device) {
+      return Promise.reject(new Error('\u672a\u627e\u5230\u672c\u5730\u6062\u590d\u4f9d\u8d56'));
+    }
+    if (!input?.trackId || !input?.quality || !input?.outputDir) {
+      return Promise.reject(new Error('\u4e0b\u8f7d\u53c2\u6570\u4e0d\u5b8c\u6574'));
+    }
+    try {
+      runtime.fs.mkdirSync(input.outputDir, { recursive: true });
+    } catch (error) {
+      return Promise.reject(new Error(`\u65e0\u6cd5\u521b\u5efa\u4e0b\u8f7d\u76ee\u5f55：${error.message}`));
+    }
+    const args = [
+      paths.script,
+      '--cache-dir', paths.cacheDir,
+      '--output-dir', input.outputDir,
+      '--lmdb-module', paths.lmdb,
+      '--device-node', paths.device,
+      '--track-id', String(input.trackId),
+      '--quality', input.quality,
+      '--wait-ms', '120000',
+      '--ffmpeg', paths.ffmpeg,
+    ];
+    for (const [name, value] of [['title', input.title], ['artist', input.artist], ['album', input.album]]) {
+      if (value) args.push(`--${name}`, value);
+    }
+    return new Promise((resolve, reject) => {
+      let stdout = '';
+      let stderr = '';
+      const child = runtime.childProcess.spawn(paths.node, args, { windowsHide: true });
+      child.stdout.on('data', data => { stdout += data.toString(); });
+      child.stderr.on('data', data => { stderr += data.toString(); });
+      child.on('error', reject);
+      child.on('close', code => {
+        const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
+        let result;
+        try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
+        if (code === 0 && result?.ok !== false) resolve(result);
+        else reject(new Error(result?.error || stderr.trim() || `\u6062\u590d\u8fdb\u7a0b\u9000\u51fa\u7801 ${code}`));
+      });
+    });
+  }
+
+  function chooseDirectoryFromRenderer() {
+    return new Promise(resolve => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.setAttribute('webkitdirectory', '');
+      input.setAttribute('directory', '');
+      input.style.display = 'none';
+      let settled = false;
+      const finish = result => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('focus', onFocus, true);
+        input.remove();
+        resolve(result);
+      };
+      const onFocus = () => window.setTimeout(() => {
+        const selected = input.files?.[0]?.path;
+        finish(selected ? { canceled: false, path: selected } : { canceled: true });
+      }, 250);
+      input.addEventListener('change', () => {
+        const selected = input.files?.[0]?.path;
+        finish(selected ? { canceled: false, path: selected } : { canceled: true });
+      }, { once: true });
+      window.addEventListener('focus', onFocus, true);
+      document.body.appendChild(input);
+      input.click();
+    });
+  }
+
+  function showNativeToast(message, success) {
+    const transport = window.transportPort;
+    if (!transport || typeof transport.sendTransport !== 'function') return false;
+    try {
+      transport.sendTransport({
+        type: 'method.invoke',
+        fromWorkerId: 'rendererMain',
+        toServiceId: 'renderer',
+        methodName: 'showToast',
+        requestId: `soda-plugin-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        arguments: [{ message, ...(success ? { icon: 'success' } : {}) }],
+        callbacks: {},
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   async function chooseDirectory() {
     try {
       const result = await bridge(`choose-directory?defaultPath=${encodeURIComponent(state.directory)}`);
@@ -299,6 +478,7 @@
         saveState();
         const section = document.querySelector(`[${sectionMarker}]`);
         if (section) updateSettingValues(section);
+        showPluginToast(`\u4e0b\u8f7d\u76ee\u5f55\u5df2\u8bbe\u4e3a${state.directory}`, true);
       }
     } catch (error) {
       showPluginToast(`\u6253\u5f00\u76ee\u5f55\u9009\u62e9\u5931\u8d25\uff1a${error.message}`);
@@ -306,6 +486,13 @@
   }
 
   function bridge(pathname, body) {
+    const url = new URL(`soda-plugin://${pathname}`);
+    if (url.hostname === 'choose-directory') {
+      return chooseDirectoryFromRenderer();
+    }
+    if (url.hostname === 'restore' && getNodeRuntime()) {
+      return restoreFromRenderer(body);
+    }
     const options = body === undefined ? {} : {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -319,6 +506,7 @@
   }
 
   function showPluginToast(message, success = false) {
+    if (showNativeToast(message, success)) return;
     const old = document.querySelector('[data-soda-plugin-toast]');
     if (old) old.remove();
     const container = document.createElement('div');
@@ -371,7 +559,19 @@
     for (const instance of findInstance(element)) {
       const candidates = [instance.props, instance.setupState, instance.ctx];
       for (const candidate of candidates) {
-        if (candidate?.playable && typeof candidate.playable === 'object') return candidate.playable;
+        const possible = [
+          candidate,
+          candidate?.playable,
+          candidate?.track,
+          candidate?.song,
+          candidate?.item,
+          candidate?.data,
+        ];
+        for (const value of possible) {
+          const resolved = value?.value && typeof value.value === 'object' ? value.value : value;
+          if (resolved?.id && typeof resolved === 'object') return resolved;
+          if (resolved?.playable?.id && typeof resolved.playable === 'object') return resolved.playable;
+        }
       }
     }
     return undefined;
@@ -379,9 +579,13 @@
 
   function capturePlayable(event) {
     const target = event.target instanceof Element ? event.target : null;
-    const button = target?.closest('.button.icon');
-    if (!button || componentProp(button, 'icon') !== 'three-points') return;
-    const playable = componentPlayable(button);
+    const button = target?.closest('.button.icon, .more, [aria-label*="\u66f4\u591a"], [title*="\u66f4\u591a"]');
+    if (!button) return;
+    const icon = String(componentProp(button, 'icon') || '').toLowerCase();
+    const marker = `${icon} ${button.className} ${button.getAttribute('aria-label') || ''}`.toLowerCase();
+    if (icon && !/(three|more|ellipsis|overflow|dot)/.test(marker)) return;
+    const playable = componentPlayable(button) || componentPlayable(button.closest('.row'));
+    debugLog('overflow-click', { icon, className: String(button.className), hasPlayable: Boolean(playable) });
     if (!playable) return;
     lastPlayable = playable;
     lastMoreButton = button;
@@ -397,20 +601,45 @@
       existingItems.forEach(item => item.remove());
       return;
     }
-    const nativeMenu = [...document.querySelectorAll('.popper-container .menu')].find(menu => {
-      return menu.textContent.includes('\u590d\u5236\u66f2\u540d') && !menu.hasAttribute(menuMarker);
+    const nativeMenu = [...document.querySelectorAll('.popper-container .menu, .menu')].find(menu => {
+      if (menu.hasAttribute(menuMarker)) return false;
+      const text = menu.textContent || '';
+      return text.includes('\u590d\u5236\u66f2\u540d')
+        || text.includes('\u6b4c\u66f2\u4fe1\u606f\u53cd\u9988')
+        || text.includes('\u4e3e\u62a5\u6b4c\u66f2');
     });
-    if (!nativeMenu || !lastPlayable) return;
+    const playable = lastPlayable || componentPlayable(lastMoreButton) || componentPlayable(lastRow);
+    const debugKey = `${state.enabled}:${Boolean(nativeMenu)}:${Boolean(playable)}`;
+    if (debugKey !== lastMenuDebugKey) {
+      lastMenuDebugKey = debugKey;
+      debugLog('menu-sync', { enabled: state.enabled, hasMenu: Boolean(nativeMenu), hasPlayable: Boolean(playable) });
+    }
+    if (!nativeMenu) return;
+    if (playable) lastPlayable = playable;
     if (nativeMenu.querySelector(`[${menuMarker}]`)) return;
     const item = document.createElement('div');
     item.className = 'menu-item soda-plugin-download-item';
     item.setAttribute(menuMarker, '');
     item.textContent = '\u4e0b\u8f7d\u97f3\u4e50';
     item.addEventListener('click', () => {
-      window.setTimeout(() => startDownload(lastPlayable, lastRow), 0);
+      window.setTimeout(() => {
+        const selected = lastPlayable || componentPlayable(lastMoreButton) || componentPlayable(lastRow);
+        debugLog('download-click', { hasPlayable: Boolean(selected), enabled: state.enabled });
+        if (!selected) {
+          showPluginToast('\u672a\u8bc6\u522b\u5f53\u524d\u6b4c\u66f2');
+          return;
+        }
+        startDownload(selected, lastRow);
+      }, 0);
     });
-    const copyItem = [...nativeMenu.querySelectorAll('.menu-item')].find(node => node.textContent.trim() === '\u590d\u5236\u66f2\u540d');
+    const menuItems = [...nativeMenu.querySelectorAll('.menu-item')];
+    const copyItem = menuItems.find(node => node.textContent.trim() === '\u590d\u5236\u66f2\u540d');
+    const feedbackItem = menuItems.find(node => {
+      const text = node.textContent.trim();
+      return text === '\u6b4c\u66f2\u4fe1\u606f\u53cd\u9988' || text === '\u4e3e\u62a5\u6b4c\u66f2';
+    });
     if (copyItem) copyItem.insertAdjacentElement('afterend', item);
+    else if (feedbackItem) nativeMenu.insertBefore(item, feedbackItem);
     else nativeMenu.appendChild(item);
   }
 
@@ -473,6 +702,7 @@
         state.enabled = key === 'enabled';
         saveState();
         updateSettingValues(section);
+        showPluginToast(`\u4e0b\u8f7d\u97f3\u4e50\u5df2${state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
       });
     });
     section.querySelector(`[${rowMarker}="quality"]`).addEventListener('click', event => {
@@ -481,11 +711,17 @@
         state.quality = key;
         saveState();
         updateSettingValues(section);
+        showPluginToast(`\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${qualityLabels[key] || key}`, true);
       });
     });
     section.querySelector(`[${rowMarker}="directory"]`).addEventListener('click', event => {
       event.stopPropagation();
       chooseDirectory();
+    });
+    section.querySelector(`[${rowMarker}="github"]`).addEventListener('click', event => {
+      event.stopPropagation();
+      debugLog('repository-click', { url: repositoryUrl });
+      window.open(repositoryUrl, '_blank', 'noopener,noreferrer');
     });
   }
 

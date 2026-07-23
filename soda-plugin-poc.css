@@ -130,8 +130,16 @@
   align-items: center;
   justify-content: center;
   color: #ffffff59;
-  font-size: 18px;
-  line-height: 18px;
+  width: 18px;
+  height: 18px;
+  font-size: 0;
+  line-height: 0;
+}
+
+.soda-plugin-chevron[data-v-fd51c153] svg {
+  display: block;
+  width: 18px;
+  height: 18px;
 }
 
 .soda-plugin-media-card {
