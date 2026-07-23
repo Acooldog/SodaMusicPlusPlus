@@ -774,6 +774,35 @@
     }
   }
 
+  function requestNativeCacheResume(playable) {
+    const transport = window.transportPort;
+    if (!transport || typeof transport.sendTransport !== 'function') {
+      debugLog('native-cache-resume-unavailable', { reason: 'transport-missing' });
+      return false;
+    }
+    const requestId = `soda-plugin-cache-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      transport.sendTransport({
+        type: 'method.invoke',
+        fromWorkerId: 'rendererMain',
+        toServiceId: 'playerProxy',
+        methodName: 'tryResumeTask',
+        requestId,
+        arguments: [{ timing: 'debug' }],
+        callbacks: {},
+      });
+      debugLog('native-cache-resume-request', {
+        requestId,
+        trackId: playable?.id || '',
+        title: cleanSongText(playable?.name || ''),
+      });
+      return true;
+    } catch (error) {
+      debugLog('native-cache-resume-error', { requestId, message: error?.message || String(error) });
+      return false;
+    }
+  }
+
   async function refreshBridgeStatus(section) {
     bridgeStatus = await isLocalBridgeRunning() ? 'running' : 'stopped';
     updateSettingValues(section);
@@ -875,6 +904,7 @@
       '--lmdb-module', paths.lmdb,
       '--device-node', paths.device,
       '--quality', input.quality,
+      '--fuzzy',
       '--wait-ms', '120000',
       '--ffmpeg', paths.ffmpeg,
     ];
@@ -1410,7 +1440,9 @@
         current: summarizePlayable(playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'))),
       });
     }
+    requestNativeCacheResume(playable);
     await delay(2500);
+    requestNativeCacheResume(playable);
     debugLog('native-cache-quality-result', {
       trackId: playable.id,
       quality: state.quality,

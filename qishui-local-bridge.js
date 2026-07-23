@@ -214,6 +214,7 @@ function runRestore(input, jobId) {
     '--lmdb-module', runtime.lmdb,
     '--device-node', runtime.device,
     '--quality', quality,
+    '--fuzzy',
     '--wait-ms', '120000',
     '--ffmpeg', runtime.ffmpeg,
   ];
