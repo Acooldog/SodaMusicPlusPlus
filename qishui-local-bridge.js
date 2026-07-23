@@ -4,12 +4,14 @@ const http = require('http');
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 
 const HOST = '127.0.0.1';
 const PORT = 18765;
 const MAX_BODY_BYTES = 256 * 1024;
 const RESTORE_TIMEOUT_MS = 180000;
+const sseClients = new Set();
 
 function firstExisting(paths) {
   return paths.find(candidate => candidate && fs.existsSync(candidate));
@@ -62,6 +64,31 @@ function sendJson(response, statusCode, payload) {
   response.end(body);
 }
 
+function jobIdFor(input) {
+  return typeof input?.jobId === 'string' && input.jobId.trim()
+    ? input.jobId.trim()
+    : crypto.randomUUID();
+}
+
+function emitDownloadEvent(event, input, jobId, detail = {}) {
+  const payload = {
+    jobId,
+    title: typeof input?.title === 'string' ? input.title : '',
+    artist: typeof input?.artist === 'string' ? input.artist : '',
+    album: typeof input?.album === 'string' ? input.album : '',
+    quality: typeof input?.quality === 'string' ? input.quality : '',
+    ...detail,
+  };
+  const message = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sseClients) {
+    try {
+      client.write(message);
+    } catch (_) {
+      sseClients.delete(client);
+    }
+  }
+}
+
 function readJson(request) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -94,7 +121,7 @@ function requiredText(value, name, maxLength = 32768) {
   return value.trim();
 }
 
-function runRestore(input) {
+function runRestore(input, jobId) {
   const quality = requiredText(input.quality, 'quality', 64);
   const outputDir = requiredText(input.outputDir, 'outputDir');
   const trackId = typeof input.trackId === 'string' ? input.trackId.trim() : '';
@@ -105,11 +132,22 @@ function runRestore(input) {
     throw new Error('trackId or metadata is required');
   }
 
+  emitDownloadEvent('download-started', input, jobId, {
+    status: 'downloading',
+    progress: 0,
+    phase: '\u51c6\u5907\u6062\u590d\u7f13\u5b58',
+  });
+
   const runtime = resolveRuntime();
   if (!runtime.script || !runtime.lmdb || !runtime.device) {
     throw new Error('local restore dependencies are missing');
   }
   fs.mkdirSync(outputDir, { recursive: true });
+  emitDownloadEvent('download-progress', input, jobId, {
+    status: 'downloading',
+    progress: 12,
+    phase: '\u7b49\u5f85\u7f13\u5b58\u6587\u4ef6',
+  });
   const args = [
     runtime.script,
     '--cache-dir', runtime.cacheDir,
@@ -129,15 +167,34 @@ function runRestore(input) {
     let stdout = '';
     let stderr = '';
     let settled = false;
+    const startedAt = Date.now();
     const child = spawn(process.execPath, args, {
       cwd: path.dirname(runtime.script),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    const progressTimer = setInterval(() => {
+      if (settled) return;
+      const elapsed = Date.now() - startedAt;
+      const progress = Math.min(86, 18 + Math.floor(Math.min(1, elapsed / 60000) * 68));
+      emitDownloadEvent('download-progress', input, jobId, {
+        status: 'downloading',
+        progress,
+        phase: '\u89e3\u5bc6\u5e76\u6821\u9a8c\u97f3\u9891',
+      });
+    }, 500);
+    const stopProgress = () => clearInterval(progressTimer);
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      stopProgress();
       child.kill();
+      emitDownloadEvent('download-failed', input, jobId, {
+        status: 'failed',
+        progress: 100,
+        phase: '\u6062\u590d\u8d85\u65f6',
+        error: '\u672c\u5730\u6062\u590d\u8d85\u65f6',
+      });
       reject(new Error('local restore timed out'));
     }, RESTORE_TIMEOUT_MS);
     child.stdout.on('data', data => { stdout += data.toString(); });
@@ -146,25 +203,57 @@ function runRestore(input) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      stopProgress();
+      emitDownloadEvent('download-failed', input, jobId, {
+        status: 'failed',
+        progress: 100,
+        phase: '\u542f\u52a8\u6062\u590d\u8fdb\u7a0b\u5931\u8d25',
+        error: error?.message || String(error),
+      });
       reject(error);
     });
     child.once('close', code => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      stopProgress();
       const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
       let result;
       try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
       if (code === 0 && result?.ok !== false) {
+        emitDownloadEvent('download-progress', input, jobId, {
+          status: 'downloading',
+          progress: 92,
+          phase: '\u5199\u5165\u97f3\u9891\u6807\u7b7e',
+          chunkId: result?.chunkId || '',
+        });
+        emitDownloadEvent('download-completed', input, jobId, {
+          status: 'completed',
+          progress: 100,
+          phase: '\u4e0b\u8f7d\u5b8c\u6210',
+          chunkId: result?.chunkId || '',
+          output: result?.output || '',
+          validated: result?.validated === true,
+          size: result?.size || 0,
+        });
         resolve(result || { ok: true });
         return;
       }
-      reject(new Error(result?.error || stderr.trim() || `restore exited with code ${code}`));
+      const error = result?.error || stderr.trim() || `restore exited with code ${code}`;
+      emitDownloadEvent('download-failed', input, jobId, {
+        status: 'failed',
+        progress: 100,
+        phase: '\u6062\u590d\u5931\u8d25',
+        error,
+      });
+      reject(new Error(error));
     });
   });
 }
 
 const server = http.createServer(async (request, response) => {
+  let input = {};
+  let jobId = '';
   if (request.method === 'OPTIONS') {
     sendJson(response, 204, {});
     return;
@@ -173,18 +262,51 @@ const server = http.createServer(async (request, response) => {
     sendJson(response, 200, { ok: true, service: 'qishui-local-bridge' });
     return;
   }
+  if (request.method === 'GET' && request.url === '/events') {
+    response.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      'access-control-allow-origin': '*',
+      'x-accel-buffering': 'no',
+    });
+    response.write('retry: 2000\n\nevent: ready\ndata: {"ok":true}\n\n');
+    sseClients.add(response);
+    request.on('close', () => sseClients.delete(response));
+    return;
+  }
   if (request.method !== 'POST' || request.url !== '/restore') {
     sendJson(response, 404, { ok: false, error: 'not found' });
     return;
   }
   try {
-    const input = await readJson(request);
-    const result = await runRestore(input);
+    input = await readJson(request);
+    jobId = jobIdFor(input);
+    const result = await runRestore(input, jobId);
     sendJson(response, 200, { ok: true, result });
   } catch (error) {
+    if (jobId) {
+      emitDownloadEvent('download-failed', input, jobId, {
+        status: 'failed',
+        progress: 100,
+        phase: '\u6062\u590d\u5931\u8d25',
+        error: error?.message || String(error),
+      });
+    }
     sendJson(response, 400, { ok: false, error: error?.message || String(error) });
   }
 });
+
+const heartbeat = setInterval(() => {
+  for (const client of sseClients) {
+    try {
+      client.write(': heartbeat\n\n');
+    } catch (_) {
+      sseClients.delete(client);
+    }
+  }
+}, 15000);
+heartbeat.unref?.();
 
 server.on('error', error => {
   if (error.code !== 'EADDRINUSE') console.error('[QiShuiBridge]', error);

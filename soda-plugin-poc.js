@@ -1,5 +1,5 @@
 (() => {
-  const version = '4';
+  const version = '5';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -11,10 +11,16 @@
   const pluginTitle = '\u63d2\u4ef6';
   const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
   const downloadIconUrl = 'app://resources/soda-plugin-download.png';
+  const downloadListIconUrl = 'app://resources/soda-plugin-list.png';
   const localBridgeUrl = 'http://127.0.0.1:18765';
+  const downloadEventsUrl = `${localBridgeUrl}/events`;
   const localBridgeLauncherUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
   const nativeMenuScope = 'data-v-6f2a15b2';
   const storageKey = 'soda-plugin-download-settings-v2';
+  const downloadsStorageKey = 'soda-plugin-downloads-v1';
+  const sidebarSectionMarker = 'data-soda-plugin-download-section';
+  const sidebarItemMarker = 'data-soda-plugin-download-item';
+  const downloadPageMarker = 'data-soda-plugin-download-page';
   const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'hi_res', 'adapt', 'adapt_lower', 'adapt_lowest'];
   const qualityLabels = {
     medium: '\u6807\u51c6\u97f3\u8d28',
@@ -29,6 +35,7 @@
   };
 
   const state = loadState();
+  let downloads = loadDownloads();
   let lastPlayable;
   let lastRow;
   let lastMoreButton;
@@ -38,6 +45,11 @@
   let lastMenuDebugKey;
   let bridgeStatus = 'checking';
   let bridgeStatusTimer;
+  let downloadEvents;
+  let downloadEventsRetryTimer;
+  let downloadPage;
+  let downloadTab = 'downloading';
+  let downloadSidebar;
 
   function debugLog(event, detail = {}) {
     const record = { at: new Date().toISOString(), event, detail };
@@ -70,6 +82,26 @@
     } catch (_) {
       return defaults;
     }
+  }
+
+  function loadDownloads() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(downloadsStorageKey) || '[]');
+      if (!Array.isArray(stored)) return [];
+      return stored.filter(item => item && typeof item.jobId === 'string').slice(0, 100);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveDownloads() {
+    try {
+      localStorage.setItem(downloadsStorageKey, JSON.stringify(downloads.slice(0, 100)));
+    } catch (_) {}
+  }
+
+  function makeJobId() {
+    return `qishui-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   }
 
   function saveState() {
@@ -197,6 +229,266 @@
     const src = coverUrl(lastPlayable);
     image.hidden = !src;
     if (src && image.src !== src) image.src = src;
+  }
+
+  function normalizeDownloadProgress(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 0;
+    return Math.max(0, Math.min(100, Math.round(numeric)));
+  }
+
+  function downloadStatusText(record) {
+    if (record.status === 'completed') return '\u4e0b\u8f7d\u5b8c\u6210';
+    if (record.status === 'failed') return record.error || '\u4e0b\u8f7d\u5931\u8d25';
+    return record.phase || '\u6b63\u5728\u4e0b\u8f7d';
+  }
+
+  function findDownloadRecord(jobId) {
+    return downloads.find(item => item.jobId === jobId);
+  }
+
+  function updateDownloadRecord(jobId, patch) {
+    const record = findDownloadRecord(jobId);
+    if (!record) return undefined;
+    Object.assign(record, patch, { updatedAt: Date.now() });
+    if (record.status === 'completed') record.progress = 100;
+    saveDownloads();
+    renderDownloadPage();
+    return record;
+  }
+
+  function handleDownloadEvent(eventName, payload) {
+    if (!payload?.jobId) return;
+    let record = findDownloadRecord(payload.jobId);
+    if (!record) {
+      record = {
+        jobId: payload.jobId,
+        title: payload.title || '\u672a\u77e5\u6b4c\u66f2',
+        artist: payload.artist || '',
+        album: payload.album || '',
+        quality: payload.quality || '',
+        status: 'downloading',
+        progress: 0,
+        phase: '\u6b63\u5728\u4e0b\u8f7d',
+        createdAt: Date.now(),
+      };
+      downloads.unshift(record);
+    }
+    const status = eventName === 'download-completed'
+      ? 'completed'
+      : eventName === 'download-failed' ? 'failed' : 'downloading';
+    updateDownloadRecord(payload.jobId, {
+      status,
+      progress: normalizeDownloadProgress(payload.progress),
+      phase: payload.phase || record.phase,
+      chunkId: payload.chunkId || record.chunkId || '',
+      output: payload.output || record.output || '',
+      error: payload.error || record.error || '',
+      validated: payload.validated === true || record.validated === true,
+    });
+  }
+
+  function connectDownloadEvents() {
+    if (downloadEvents || typeof window.EventSource !== 'function') return;
+    try {
+      const source = new EventSource(downloadEventsUrl);
+      downloadEvents = source;
+      source.addEventListener('open', () => debugLog('download-events-open'));
+      for (const eventName of ['download-started', 'download-progress', 'download-completed', 'download-failed']) {
+        source.addEventListener(eventName, event => {
+          try {
+            handleDownloadEvent(eventName, JSON.parse(event.data || '{}'));
+          } catch (error) {
+            debugLog('download-events-parse-error', { eventName, message: error?.message || String(error) });
+          }
+        });
+      }
+      source.onerror = () => {
+        if (downloadEvents !== source) return;
+        source.close();
+        downloadEvents = undefined;
+        debugLog('download-events-error');
+        if (!downloadEventsRetryTimer) {
+          downloadEventsRetryTimer = window.setTimeout(() => {
+            downloadEventsRetryTimer = undefined;
+            connectDownloadEvents();
+          }, 2500);
+        }
+      };
+    } catch (error) {
+      debugLog('download-events-init-error', { message: error?.message || String(error) });
+    }
+  }
+
+  function createSidebarIcon(url) {
+    const image = document.createElement('img');
+    image.className = 'icon';
+    image.setAttribute('data-v-3da62666', '');
+    image.src = url;
+    image.alt = '';
+    image.setAttribute('aria-hidden', 'true');
+    return image;
+  }
+
+  function closeDownloadPage() {
+    if (!downloadPage) return;
+    downloadPage.hidden = true;
+    downloadSidebar?.item?.classList.remove('router-link-active');
+  }
+
+  function createDownloadPage() {
+    const host = document.querySelector('.page');
+    if (!host) return undefined;
+    const page = document.createElement('section');
+    page.className = 'soda-plugin-download-page';
+    page.setAttribute(downloadPageMarker, '');
+    page.hidden = true;
+
+    const header = document.createElement('div');
+    header.className = 'soda-plugin-download-header';
+    const back = document.createElement('button');
+    back.className = 'soda-plugin-download-back';
+    back.type = 'button';
+    back.title = '\u8fd4\u56de';
+    const backIcon = createNativeChevron();
+    backIcon.style.transform = 'rotate(180deg)';
+    back.appendChild(backIcon);
+    back.addEventListener('click', closeDownloadPage);
+    const title = document.createElement('h1');
+    title.textContent = '\u4e0b\u8f7d\u5217\u8868';
+    header.append(back, title);
+
+    const tabs = document.createElement('div');
+    tabs.className = 'soda-plugin-download-tabs';
+    for (const [key, label] of [['downloading', '\u6b63\u5728\u4e0b\u8f7d'], ['completed', '\u4e0b\u8f7d\u5b8c\u6210']]) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'soda-plugin-download-tab';
+      tab.dataset.tab = key;
+      tab.textContent = label;
+      tab.addEventListener('click', () => {
+        downloadTab = key;
+        renderDownloadPage();
+      });
+      tabs.appendChild(tab);
+    }
+
+    const list = document.createElement('div');
+    list.className = 'soda-plugin-download-list';
+    list.setAttribute('data-soda-plugin-download-list', '');
+    page.append(header, tabs, list);
+    host.appendChild(page);
+    return page;
+  }
+
+  function renderDownloadPage() {
+    if (!downloadPage) return;
+    const tabs = [...downloadPage.querySelectorAll('.soda-plugin-download-tab')];
+    tabs.forEach(tab => tab.classList.toggle('active', tab.dataset.tab === downloadTab));
+    const list = downloadPage.querySelector('[data-soda-plugin-download-list]');
+    if (!list) return;
+    list.replaceChildren();
+    const visible = downloads.filter(record => downloadTab === 'completed'
+      ? record.status === 'completed'
+      : record.status !== 'completed');
+    if (!visible.length) {
+      const empty = document.createElement('div');
+      empty.className = 'soda-plugin-download-empty';
+      empty.textContent = downloadTab === 'completed'
+        ? '\u6682\u65e0\u4e0b\u8f7d\u5b8c\u6210\u7684\u97f3\u4e50'
+        : '\u6682\u65e0\u6b63\u5728\u4e0b\u8f7d\u7684\u97f3\u4e50';
+      list.appendChild(empty);
+      return;
+    }
+    for (const record of visible) {
+      const item = document.createElement('div');
+      item.className = `soda-plugin-download-row is-${record.status}`;
+      item.dataset.jobId = record.jobId;
+      const image = document.createElement('img');
+      image.className = 'soda-plugin-download-cover';
+      image.alt = '';
+      const cover = coverUrl({ cover_url: record.cover });
+      if (cover) image.src = cover;
+      image.hidden = !cover;
+      const info = document.createElement('div');
+      info.className = 'soda-plugin-download-info';
+      const name = document.createElement('div');
+      name.className = 'soda-plugin-download-name';
+      name.textContent = record.title || '\u672a\u77e5\u6b4c\u66f2';
+      const artist = document.createElement('div');
+      artist.className = 'soda-plugin-download-secondary';
+      artist.textContent = [record.artist, record.album].filter(Boolean).join('  /  ') || '\u672a\u77e5\u6b4c\u624b';
+      const status = document.createElement('div');
+      status.className = 'soda-plugin-download-status';
+      status.textContent = downloadStatusText(record);
+      const progress = document.createElement('div');
+      progress.className = 'soda-plugin-download-progress';
+      const progressBar = document.createElement('span');
+      progressBar.style.width = `${normalizeDownloadProgress(record.progress)}%`;
+      progress.appendChild(progressBar);
+      const meta = document.createElement('div');
+      meta.className = 'soda-plugin-download-meta';
+      meta.textContent = record.status === 'completed'
+        ? `${record.validated ? '\u5df2\u6821\u9a8c' : '\u5df2\u5b8c\u6210'}${record.output ? `  ${record.output}` : ''}`
+        : `${normalizeDownloadProgress(record.progress)}%`;
+      info.append(name, artist, status, progress, meta);
+      item.append(image, info);
+      list.appendChild(item);
+    }
+  }
+
+  function openDownloadPage() {
+    if (!downloadPage) downloadPage = createDownloadPage();
+    if (!downloadPage) return;
+    downloadPage.hidden = false;
+    downloadSidebar?.item?.classList.add('router-link-active');
+    renderDownloadPage();
+  }
+
+  function mountDownloadSidebar() {
+    const sidebar = document.querySelector('.sidebar');
+    const scroll = sidebar?.querySelector('.scroll');
+    if (!sidebar || !scroll) return;
+    let section = scroll.querySelector(`[${sidebarSectionMarker}]`);
+    if (!section) {
+      section = document.createElement('div');
+      section.className = 'menu playlist soda-plugin-download-sidebar';
+      section.setAttribute('data-v-3da62666', '');
+      section.setAttribute(sidebarSectionMarker, '');
+      const title = document.createElement('div');
+      title.className = 'title';
+      title.setAttribute('data-v-3da62666', '');
+      title.textContent = '\u63d2\u4ef6\u4e0b\u8f7d\u533a';
+      const item = document.createElement('div');
+      item.className = 'item simple';
+      item.setAttribute('data-v-3da62666', '');
+      item.setAttribute(sidebarItemMarker, '');
+      item.append(createSidebarIcon(downloadListIconUrl));
+      const label = document.createElement('div');
+      label.className = 'label';
+      label.setAttribute('data-v-3da62666', '');
+      label.textContent = '\u4e0b\u8f7d\u5217\u8868';
+      item.appendChild(label);
+      item.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        openDownloadPage();
+      });
+      section.append(title, item);
+      scroll.appendChild(section);
+      downloadSidebar = { section, item };
+    } else if (!downloadSidebar) {
+      downloadSidebar = { section, item: section.querySelector(`[${sidebarItemMarker}]`) };
+    }
+    if (!sidebar.__sodaPluginDownloadNavBound) {
+      sidebar.__sodaPluginDownloadNavBound = true;
+      sidebar.addEventListener('click', event => {
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest(`[${sidebarSectionMarker}]`)) return;
+        if (target?.closest('.item')) closeDownloadPage();
+      }, true);
+    }
+    connectDownloadEvents();
   }
 
   function createRow(id, title, subtitle) {
@@ -999,12 +1291,28 @@
   async function startDownload(playable, row) {
     if (!playable || state.downloading) return;
     state.downloading = true;
+    const jobId = makeJobId();
     const title = playable.name || '\u672a\u77e5\u6b4c\u66f2';
-    showPluginToast(`\u6b63\u5728\u7f13\u5b58\uff1a${title}`);
+    downloads = [{
+      jobId,
+      title,
+      artist: (playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '),
+      album: playable.album?.name || '',
+      cover: playable.cover_url || null,
+      quality: state.quality,
+      status: 'downloading',
+      progress: 0,
+      phase: '\u6b63\u5728\u4e0b\u8f7d',
+      createdAt: Date.now(),
+    }, ...downloads].slice(0, 100);
+    saveDownloads();
+    renderDownloadPage();
+    showPluginToast(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
     try {
       await prepareNativeCache(playable, row);
-      debugLog('restore-start', { trackId: playable.id, quality: state.quality, outputDir: state.directory });
+      debugLog('restore-start', { jobId, trackId: playable.id, quality: state.quality, outputDir: state.directory });
       const result = await bridge('restore', {
+        jobId,
         trackId: playable.id,
         quality: state.quality,
         outputDir: state.directory,
@@ -1013,14 +1321,29 @@
         album: playable.album?.name || '',
       });
       debugLog('restore-finished', {
+        jobId,
         trackId: playable.id,
         chunkId: result.chunkId || '',
         quality: state.quality,
         output: result.output || '',
       });
+      updateDownloadRecord(jobId, {
+        status: 'completed',
+        progress: 100,
+        phase: '\u4e0b\u8f7d\u5b8c\u6210',
+        chunkId: result.chunkId || '',
+        output: result.output || '',
+        validated: result.validated === true,
+      });
       showPluginToast(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
     } catch (error) {
-      debugLog('download-error', { message: error?.message || String(error), playable: summarizePlayable(playable), quality: state.quality });
+      updateDownloadRecord(jobId, {
+        status: 'failed',
+        progress: 100,
+        phase: '\u4e0b\u8f7d\u5931\u8d25',
+        error: error?.message || String(error),
+      });
+      debugLog('download-error', { jobId, message: error?.message || String(error), playable: summarizePlayable(playable), quality: state.quality });
       showPluginToast(`\u4e0b\u8f7d\u5931\u8d25\uff1a${error.message}`);
     } finally {
       state.downloading = false;
@@ -1067,6 +1390,7 @@
   }
 
   function mountPlugin() {
+    mountDownloadSidebar();
     const ui = getSettingsUi();
     if (!ui) return;
     let section = ui.menu.querySelector(`[${sectionMarker}]`);

@@ -279,6 +279,216 @@
   pointer-events: none;
 }
 
+.soda-plugin-download-sidebar .icon {
+  object-fit: contain;
+}
+
+.soda-plugin-download-page {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: var(--topbar-height) 32px 48px;
+  background: #121212;
+  color: rgba(255, 255, 255, 0.85);
+  font-family: inherit;
+}
+
+.soda-plugin-download-page[hidden] {
+  display: none;
+}
+
+.soda-plugin-download-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  margin-bottom: 20px;
+}
+
+.soda-plugin-download-header h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.soda-plugin-download-back {
+  width: 36px;
+  height: 36px;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.7);
+  background: transparent;
+  cursor: pointer;
+}
+
+.soda-plugin-download-back:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.soda-plugin-download-back svg {
+  width: 20px;
+  height: 20px;
+}
+
+.soda-plugin-download-tabs {
+  display: flex;
+  gap: 24px;
+  height: 44px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.soda-plugin-download-tab {
+  position: relative;
+  height: 44px;
+  padding: 0 4px;
+  border: 0;
+  color: rgba(255, 255, 255, 0.5);
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.soda-plugin-download-tab:hover,
+.soda-plugin-download-tab.active {
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.soda-plugin-download-tab.active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.soda-plugin-download-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.soda-plugin-download-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 92px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  box-sizing: border-box;
+  transition: background 80ms ease-out;
+}
+
+.soda-plugin-download-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.soda-plugin-download-cover {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.soda-plugin-download-cover[hidden] {
+  display: none;
+}
+
+.soda-plugin-download-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.soda-plugin-download-name,
+.soda-plugin-download-secondary,
+.soda-plugin-download-status,
+.soda-plugin-download-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soda-plugin-download-name {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.soda-plugin-download-secondary {
+  margin-top: 3px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+}
+
+.soda-plugin-download-status {
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+}
+
+.soda-plugin-download-row.is-completed .soda-plugin-download-status {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.soda-plugin-download-row.is-failed .soda-plugin-download-status {
+  color: #ff9b9b;
+}
+
+.soda-plugin-download-progress {
+  width: 100%;
+  height: 3px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.soda-plugin-download-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.82);
+  transition: width 180ms ease-out;
+}
+
+.soda-plugin-download-row.is-failed .soda-plugin-download-progress span {
+  background: #e87575;
+}
+
+.soda-plugin-download-row.is-completed .soda-plugin-download-progress span {
+  background: #8fd8a1;
+}
+
+.soda-plugin-download-meta {
+  margin-top: 5px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+}
+
+.soda-plugin-download-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 180px;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 14px;
+}
+
 .toast-container[data-soda-plugin-toast] {
   pointer-events: none;
   position: fixed;

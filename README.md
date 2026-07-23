@@ -50,6 +50,11 @@ The plugin settings page also exposes a bridge status row. Clicking it starts
 `qishui-start-bridge.vbs` through the client external-URL service when the
 bridge is not running, then checks the loopback health endpoint.
 
+The bridge exposes `/events` as a Server-Sent Events stream for download jobs.
+It reports `download-started`, `download-progress`, `download-completed`, and
+`download-failed` events. The plugin renders these events in the sidebar item
+`下载列表`, with separate `正在下载` and `下载完成` tabs.
+
 ## Legal and license notice
 
 The project uses GPL v3.0 as a baseline and adds a restriction against
