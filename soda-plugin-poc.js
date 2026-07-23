@@ -1,5 +1,5 @@
 (() => {
-  const version = '7';
+  const version = '8';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -21,14 +21,13 @@
   const sidebarSectionMarker = 'data-soda-plugin-download-section';
   const sidebarItemMarker = 'data-soda-plugin-download-item';
   const downloadPageMarker = 'data-soda-plugin-download-page';
-  const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'hi_res', 'adapt', 'adapt_lower', 'adapt_lowest'];
+  const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'adapt', 'adapt_lower', 'adapt_lowest'];
   const qualityLabels = {
     medium: '\u6807\u51c6\u97f3\u8d28',
     higher: '\u9ad8\u97f3\u8d28',
     highest: '\u6781\u9ad8\u97f3\u8d28',
     lossless: '\u65e0\u635f\u97f3\u8d28',
     spatial: '\u7a7a\u95f4\u97f3\u9891',
-    hi_res: 'Hi-Res\u97f3\u8d28',
     adapt: '\u81ea\u9002\u5e94',
     adapt_lower: '\u81ea\u9002\u5e94\uff08\u4f4e\uff09',
     adapt_lowest: '\u81ea\u9002\u5e94\uff08\u6700\u4f4e\uff09',
@@ -69,8 +68,9 @@
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
       if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return defaults;
-      const quality = typeof stored.quality === 'string' && /^[a-z0-9_-]{1,64}$/i.test(stored.quality)
-        ? stored.quality
+      const storedQuality = stored.quality === 'hi_res' ? 'highest' : stored.quality;
+      const quality = typeof storedQuality === 'string' && qualityLabels[storedQuality]
+        ? storedQuality
         : defaults.quality;
       const directory = typeof stored.directory === 'string' && stored.directory.trim().length <= 32768
         && stored.directory.trim()
@@ -202,9 +202,12 @@
   }
 
   function qualityOptions(playable) {
-    const keys = new Set(qualityOrder);
-    for (const item of playable?.bit_rates || []) {
-      if (item?.quality) keys.add(item.quality);
+    const available = [...new Set((playable?.bit_rates || [])
+      .map(item => item?.quality === 'hi_res' ? 'lossless' : item?.quality)
+      .filter(key => qualityLabels[key]))];
+    const keys = new Set(available.length ? available : qualityOrder);
+    for (const key of keys) {
+      if (!qualityLabels[key]) keys.delete(key);
     }
     return [...keys].sort((a, b) => qualityOrder.indexOf(a) - qualityOrder.indexOf(b)).map(key => ({
       key,
@@ -225,7 +228,7 @@
     }
     const artists = (lastPlayable.artists || []).map(item => item?.name).filter(Boolean).join(' / ');
     panel.hidden = false;
-    title.textContent = lastPlayable.name || '\u672a\u77e5\u6b4c\u66f2';
+    title.textContent = cleanSongText(lastPlayable.name) || '\u672a\u77e5\u6b4c\u66f2';
     artist.textContent = artists || '\u672a\u77e5\u6b4c\u624b';
     album.textContent = lastPlayable.album?.name || '\u672a\u77e5\u4e13\u8f91';
     const src = coverUrl(lastPlayable);
@@ -1154,9 +1157,9 @@
       return {
         id,
         media_type: 'track',
-        name: row?.querySelector('.col.track')?.textContent?.trim() || '',
+        name: cleanSongText(row?.querySelector('.col.track')?.textContent || ''),
         artists: [],
-        album: { name: row?.querySelector('.col.album')?.textContent?.trim() || '' },
+        album: { name: cleanSongText(row?.querySelector('.col.album')?.textContent || '') },
       };
     }
     return undefined;
@@ -1165,7 +1168,15 @@
   function rowColumnText(row, column) {
     const cell = row?.querySelector(`.col.${column}`);
     const value = cell?.querySelector('.ellipsis-text') || cell;
-    return String(value?.textContent || '').trim().replace(/\s+/g, ' ');
+    return cleanSongText(value?.textContent || '');
+  }
+
+  function cleanSongText(value) {
+    return String(value || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/\s*(?:SVIP|VIP)\s*$/i, '')
+      .trim();
   }
 
   function playableFromRow(row) {
@@ -1372,7 +1383,7 @@
   async function prepareNativeCache(playable, row) {
     debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality: state.quality });
     const playButton = row?.querySelector('.index .play-button, .play-button');
-    const expectedTitle = String(playable.name || '').trim().replace(/\s+/g, ' ');
+    const expectedTitle = cleanSongText(playable.name);
     const currentBefore = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
     const currentTitle = String(currentBefore?.name || '').trim().replace(/\s+/g, ' ');
     if (playButton && currentTitle !== expectedTitle) {
@@ -1418,12 +1429,28 @@
     }
     state.downloading = true;
     const jobId = makeJobId();
-    const title = playable.name || '\u672a\u77e5\u6b4c\u66f2';
+    const title = cleanSongText(playable.name) || '\u672a\u77e5\u6b4c\u66f2';
+    const artist = cleanSongText((playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '));
+    const album = cleanSongText(playable.album?.name || '');
+    const availableQualities = Array.isArray(playable.bit_rates)
+      ? qualityOptions(playable).map(option => option.key)
+      : [];
+    const selectedQuality = state.quality === 'hi_res' ? 'highest' : state.quality;
+    if (availableQualities.length && !availableQualities.includes(selectedQuality)) {
+      debugLog('download-quality-unavailable', {
+        title,
+        selected: selectedQuality,
+        available: availableQualities,
+      });
+      state.downloading = false;
+      showPluginToast(`\u5f53\u524d\u6b4c\u66f2\u4e0d\u652f\u6301${qualityLabels[selectedQuality] || selectedQuality}`);
+      return;
+    }
     downloads = [{
       jobId,
       title,
-      artist: (playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '),
-      album: playable.album?.name || '',
+      artist,
+      album,
       cover: playable.cover_url || null,
       quality: state.quality,
       status: 'downloading',
@@ -1442,9 +1469,9 @@
         trackId: playable.id,
         quality: state.quality,
         outputDir: state.directory,
-        title: playable.name || '',
-        artist: (playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '),
-        album: playable.album?.name || '',
+        title,
+        artist,
+        album,
       });
       debugLog('restore-finished', {
         jobId,

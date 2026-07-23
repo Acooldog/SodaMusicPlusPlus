@@ -130,7 +130,7 @@ function requiredText(value, name, maxLength = 32768) {
 }
 
 function normalizeCacheQuality(value) {
-  return value === 'hi_res' ? 'lossless' : value;
+  return value === 'hi_res' ? 'highest' : value;
 }
 
 function normalizeMetadataText(value) {
@@ -142,7 +142,7 @@ function normalizeMetadataText(value) {
 
 function friendlyRestoreError(message, quality = '') {
   if (String(message).includes('No matching resourceId or chunkId')) {
-    const label = quality === 'lossless' ? 'Hi-Res' : quality;
+    const label = quality === 'lossless' ? '\u65e0\u635f\u97f3\u8d28' : quality;
     return label
       ? `\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7684${label}\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId`
       : '\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId';
