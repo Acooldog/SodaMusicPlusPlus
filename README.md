@@ -1,18 +1,57 @@
 # QiShuiMusicPlugins
 
-汽水音乐 Windows 客户端本地插件 PoC。
+Local plugin PoC for the authorized development and testing of the Soda Music
+Windows client.
 
-当前插件源码：
+## Source
 
-- `soda-plugin-poc.js`：设置页插件入口与下载交互。
-- `soda-plugin-poc.css`：汽水音乐原生设置页风格适配。
+- `soda-plugin-poc.js`: settings-page plugin entry point and download workflow.
+- `soda-plugin-poc.css`: native-style settings-page presentation.
 
-`debug/` 仅用于本地调试和恢复结果验证，包含测试页面与音频样本，已加入屏蔽名单，禁止提交到仓库。
+The `debug/` directory is reserved for local test pages, cache samples, and
+recovered media. It is ignored by Git. Do not force-add files from that
+directory.
 
-本项目只处理用户已授权的本地客户端数据，不上传音频、缓存或账号数据。
+## Authorized use only
 
-## 许可证
+This project is intended only for users who have the necessary authorization
+to inspect and process the local client data involved. It is a local client
+plugin and does not authorize access to Soda Music servers, accounts, APIs,
+or copyrighted media.
 
-本项目采用 GPL v3.0 作为基础条款，并附加禁止商业使用的限制。未经版权所有者事先书面许可，不得销售、出租、提供商业服务或以其他商业方式利用本项目。
+Do not use this project to bypass access controls, obtain content without
+permission, or distribute cached or recovered media. You are responsible for
+the legality of your use, the content you process, and any required consent
+from the relevant rights holders.
 
-需要特别注意：标准 GPL 本身允许商业使用，因此本项目不是未经修改的标准 GPL。完整说明见 `LICENSE`；如需标准 GPL 兼容授权，应使用明确标注为标准 GPL 的版本或先取得书面许可。
+The project does not intentionally upload audio, cache files, account data, or
+credentials. Do not commit such data to this repository. The repository
+ignore rules cover the debug directory, cache blobs, and common media formats,
+but the ignore rules are not a substitute for checking a change before
+committing it.
+
+## Legal and license notice
+
+The project uses GPL v3.0 as a baseline and adds a restriction against
+commercial use. Without prior written permission from the copyright holder,
+do not sell, rent, sublicense, provide a paid service based on, or otherwise
+use this project commercially.
+
+Important: the standard GNU GPL permits commercial use. Therefore this
+repository is not an unmodified standard GPL release. The additional
+non-commercial restriction is part of the project license notice in `LICENSE`.
+If standard GPL compatibility is required, use a release explicitly marked as
+standard GPL or obtain separate written permission from the copyright holder.
+
+This project is not affiliated with, sponsored by, or endorsed by Soda Music,
+ByteDance, or any related rights holder. Product names and trademarks remain
+the property of their respective owners. This notice is not legal advice; seek
+qualified legal advice for a distribution or commercial-use decision.
+
+## Disclaimer
+
+The project is provided on an "AS IS" basis without warranties to the maximum
+extent permitted by law. The authors are not responsible for data loss,
+client damage, account actions, copyright claims, or other consequences
+arising from its use. Back up local data and verify the result before relying
+on it.
