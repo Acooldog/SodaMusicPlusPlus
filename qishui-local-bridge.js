@@ -133,9 +133,19 @@ function normalizeCacheQuality(value) {
   return value === 'hi_res' ? 'lossless' : value;
 }
 
-function friendlyRestoreError(message) {
+function normalizeMetadataText(value) {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+(?:SVIP|VIP)$/i, '')
+    .trim();
+}
+
+function friendlyRestoreError(message, quality = '') {
   if (String(message).includes('No matching resourceId or chunkId')) {
-    return '\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId';
+    const label = quality === 'lossless' ? 'Hi-Res' : quality;
+    return label
+      ? `\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7684${label}\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId`
+      : '\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId';
   }
   return message;
 }
@@ -145,9 +155,12 @@ function runRestore(input, jobId) {
   const quality = normalizeCacheQuality(requestedQuality);
   const outputDir = requiredText(input.outputDir, 'outputDir');
   const trackId = typeof input.trackId === 'string' ? input.trackId.trim() : '';
-  const title = typeof input.title === 'string' ? input.title.trim() : '';
-  const artist = typeof input.artist === 'string' ? input.artist.trim() : '';
-  const album = typeof input.album === 'string' ? input.album.trim() : '';
+  const requestedTitle = typeof input.title === 'string' ? input.title.trim() : '';
+  const requestedArtist = typeof input.artist === 'string' ? input.artist.trim() : '';
+  const requestedAlbum = typeof input.album === 'string' ? input.album.trim() : '';
+  const title = normalizeMetadataText(requestedTitle);
+  const artist = normalizeMetadataText(requestedArtist);
+  const album = normalizeMetadataText(requestedAlbum);
   if (!trackId && !title && !artist && !album) {
     throw new Error('trackId or metadata is required');
   }
@@ -155,6 +168,9 @@ function runRestore(input, jobId) {
   bridgeLog('restore-start', {
     jobId,
     trackId,
+    requestedTitle,
+    requestedArtist,
+    requestedAlbum,
     title,
     artist,
     album,
@@ -286,7 +302,7 @@ function runRestore(input, jobId) {
         return;
       }
       const error = result?.error || stderr.trim() || `restore exited with code ${code}`;
-      const friendlyError = friendlyRestoreError(error);
+      const friendlyError = friendlyRestoreError(error, quality);
       emitDownloadEvent('download-failed', input, jobId, {
         status: 'failed',
         progress: 100,
@@ -333,7 +349,10 @@ const server = http.createServer(async (request, response) => {
     const result = await runRestore(input, jobId);
     sendJson(response, 200, { ok: true, result });
   } catch (error) {
-    const friendlyError = friendlyRestoreError(error?.message || String(error));
+    const friendlyError = friendlyRestoreError(
+      error?.message || String(error),
+      normalizeCacheQuality(typeof input.quality === 'string' ? input.quality : ''),
+    );
     if (jobId) {
       emitDownloadEvent('download-failed', input, jobId, {
         status: 'failed',
