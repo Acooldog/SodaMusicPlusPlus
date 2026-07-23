@@ -31,6 +31,7 @@
   let lastRow;
   let lastMoreButton;
   let choiceMenu;
+  let choiceAnchor;
   let boundPageHooks = false;
   let lastMenuDebugKey;
 
@@ -263,10 +264,15 @@
   }
 
   function closeChoiceMenu() {
-    if (choiceMenu) choiceMenu.remove();
+    const menu = choiceMenu;
     choiceMenu = undefined;
+    choiceAnchor = undefined;
     document.removeEventListener('click', closeChoiceOnOutside, true);
     document.removeEventListener('keydown', closeChoiceOnEscape, true);
+    if (menu) {
+      menu.classList.add('is-leaving');
+      window.setTimeout(() => menu.remove(), 100);
+    }
   }
 
   function closeChoiceOnOutside(event) {
@@ -278,6 +284,10 @@
   }
 
   function openChoiceMenu(anchor, options, selected, onSelect) {
+    if (choiceMenu && choiceAnchor === anchor) {
+      closeChoiceMenu();
+      return;
+    }
     closeChoiceMenu();
     const menu = document.createElement('div');
     menu.className = 'menu soda-plugin-choice-menu';
@@ -303,7 +313,7 @@
     }
     document.body.appendChild(menu);
     const rect = anchor.getBoundingClientRect();
-    const width = Math.max(220, rect.width + 40);
+    const width = Math.min(350, Math.max(200, window.innerWidth - 24));
     menu.style.width = `${width}px`;
     menu.style.left = `${Math.max(8, rect.right - width)}px`;
     menu.style.top = `${Math.min(window.innerHeight - 12, rect.bottom + 8)}px`;
@@ -311,6 +321,7 @@
       menu.style.top = `${Math.max(12, rect.top - menu.offsetHeight - 8)}px`;
     }
     choiceMenu = menu;
+    choiceAnchor = anchor;
     window.setTimeout(() => {
       document.addEventListener('click', closeChoiceOnOutside, true);
       document.addEventListener('keydown', closeChoiceOnEscape, true);
@@ -385,7 +396,8 @@
     if (!paths.script || !paths.lmdb || !paths.device) {
       return Promise.reject(new Error('\u672a\u627e\u5230\u672c\u5730\u6062\u590d\u4f9d\u8d56'));
     }
-    if (!input?.trackId || !input?.quality || !input?.outputDir) {
+    const hasMetadata = Boolean(input?.title || input?.artist || input?.album);
+    if (!input?.quality || !input?.outputDir || (!input?.trackId && !hasMetadata)) {
       return Promise.reject(new Error('\u4e0b\u8f7d\u53c2\u6570\u4e0d\u5b8c\u6574'));
     }
     try {
@@ -399,11 +411,11 @@
       '--output-dir', input.outputDir,
       '--lmdb-module', paths.lmdb,
       '--device-node', paths.device,
-      '--track-id', String(input.trackId),
       '--quality', input.quality,
       '--wait-ms', '120000',
       '--ffmpeg', paths.ffmpeg,
     ];
+    if (input.trackId) args.push('--track-id', String(input.trackId));
     for (const [name, value] of [['title', input.title], ['artist', input.artist], ['album', input.album]]) {
       if (value) args.push(`--${name}`, value);
     }
@@ -643,6 +655,7 @@
   }
 
   function playableFromAttributes(element) {
+    if (!element || typeof element.getAttribute !== 'function') return undefined;
     let cursor = element;
     for (let depth = 0; cursor && depth < 8; depth += 1, cursor = cursor.parentElement) {
       const id = ['data-track-id', 'data-playable-id', 'data-media-id', 'data-song-id', 'data-resource-id', 'data-id']
@@ -659,6 +672,27 @@
       };
     }
     return undefined;
+  }
+
+  function rowColumnText(row, column) {
+    const cell = row?.querySelector(`.col.${column}`);
+    const value = cell?.querySelector('.ellipsis-text') || cell;
+    return String(value?.textContent || '').trim().replace(/\s+/g, ' ');
+  }
+
+  function playableFromRow(row) {
+    if (!row) return undefined;
+    const name = rowColumnText(row, 'track');
+    if (!name) return undefined;
+    const artist = rowColumnText(row, 'artist');
+    const album = rowColumnText(row, 'album');
+    return {
+      id: '',
+      media_type: 'track',
+      name,
+      artists: artist ? [{ name: artist }] : [],
+      album: album ? { name: album } : undefined,
+    };
   }
 
   function findOverflowButton(target) {
@@ -681,7 +715,9 @@
     const playerElements = [...document.querySelectorAll('[class*="player"], [class*="Player"]')].slice(0, 12);
     playerElements.forEach(element => candidates.push([element, 'player']));
     for (const [element, source] of candidates) {
-      const playable = unwrapPlayable(element) || componentPlayable(element) || playableFromAttributes(element);
+      const captured = source === 'captured' && element?.name ? element : undefined;
+      const playable = captured || unwrapPlayable(element) || componentPlayable(element)
+        || playableFromAttributes(element) || playableFromRow(element);
       if (playable) return { playable, source, element };
     }
     return undefined;
@@ -695,7 +731,8 @@
     const marker = `${icon} ${button.className} ${button.getAttribute('aria-label') || ''}`.toLowerCase();
     if (icon && !/(three|more|ellipsis|overflow|dot)/.test(marker)) return;
     const row = button.closest('.row');
-    const playable = componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button) || playableFromAttributes(row);
+    const playable = componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button)
+      || playableFromAttributes(row) || playableFromRow(row);
     lastPlayable = playable;
     lastMoreButton = button;
     lastRow = row;
