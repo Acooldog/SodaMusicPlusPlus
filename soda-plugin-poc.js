@@ -828,27 +828,6 @@
     else nativeMenu.appendChild(item);
   }
 
-  async function selectNativeQuality(quality, playable) {
-    const qualityButton = document.querySelector('.quality-select-button-wrapper');
-    if (!qualityButton) {
-      debugLog('quality-selector-missing', { quality });
-      return false;
-    }
-    if (!document.querySelector('.quality-list')) qualityButton.click();
-    await delay(250);
-    const labels = qualityOptions(playable || lastPlayable).find(item => item.key === quality);
-    const wanted = labels?.label || quality;
-    const items = [...document.querySelectorAll('.quality-list > div, .quality-list .menu-item')];
-    const item = items.find(node => {
-      const text = node.textContent || '';
-      return text.includes(wanted) || text.toLowerCase().includes(quality.toLowerCase());
-    });
-    debugLog('quality-selector-result', { quality, wanted, itemCount: items.length, found: Boolean(item) });
-    if (!item) return false;
-    item.click();
-    return true;
-  }
-
   async function prepareNativeCache(playable, row) {
     debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality: state.quality });
     const playButton = row?.querySelector('.index .play-button, .play-button');
@@ -857,19 +836,11 @@
       playButton.click();
       await delay(1000);
     }
-    const qualitySelected = await selectNativeQuality(state.quality, playable);
-    if (!qualitySelected) {
-      debugLog('quality-selector-fallback', {
-        quality: state.quality,
-        reason: 'native-quality-control-not-found',
-        action: 'query-cache-by-metadata',
-      });
-    }
     debugLog('native-cache-quality-result', {
       trackId: playable.id,
       quality: state.quality,
-      selected: qualitySelected,
-      mode: qualitySelected ? 'native-control' : 'metadata-cache-query',
+      selected: false,
+      mode: 'metadata-cache-query',
     });
     await delay(1500);
   }
