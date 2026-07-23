@@ -140,6 +140,12 @@ function normalizeMetadataText(value) {
     .trim();
 }
 
+function normalizeCacheArtist(value) {
+  const normalized = normalizeMetadataText(value);
+  const primary = normalized.split(/\s*[,，、/]\s*/).filter(Boolean)[0];
+  return primary || normalized;
+}
+
 function friendlyRestoreError(message, quality = '') {
   if (String(message).includes('No matching resourceId or chunkId')) {
     const label = quality === 'lossless' ? '\u65e0\u635f\u97f3\u8d28' : quality;
@@ -159,7 +165,7 @@ function runRestore(input, jobId) {
   const requestedArtist = typeof input.artist === 'string' ? input.artist.trim() : '';
   const requestedAlbum = typeof input.album === 'string' ? input.album.trim() : '';
   const title = normalizeMetadataText(requestedTitle);
-  const artist = normalizeMetadataText(requestedArtist);
+  const artist = normalizeCacheArtist(requestedArtist);
   const album = normalizeMetadataText(requestedAlbum);
   if (!trackId && !title && !artist && !album) {
     throw new Error('trackId or metadata is required');
