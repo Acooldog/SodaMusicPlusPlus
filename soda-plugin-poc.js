@@ -1,5 +1,5 @@
 (() => {
-  const version = '6';
+  const version = '7';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -50,6 +50,8 @@
   let downloadPage;
   let downloadTab = 'downloading';
   let downloadSidebar;
+  let downloadContextMenu;
+  const ignoredDownloadJobs = new Set();
 
   function debugLog(event, detail = {}) {
     const record = { at: new Date().toISOString(), event, detail };
@@ -259,6 +261,7 @@
 
   function handleDownloadEvent(eventName, payload) {
     if (!payload?.jobId) return;
+    if (ignoredDownloadJobs.has(payload.jobId)) return;
     let record = findDownloadRecord(payload.jobId);
     if (!record) {
       record = {
@@ -331,6 +334,7 @@
   }
 
   function closeDownloadPage() {
+    closeDownloadContextMenu();
     if (!downloadPage) return;
     downloadPage.hidden = true;
     downloadSidebar?.item?.classList.remove('router-link-active');
@@ -368,6 +372,15 @@
     const list = document.createElement('div');
     list.className = 'soda-plugin-download-list';
     list.setAttribute('data-soda-plugin-download-list', '');
+    page.addEventListener('contextmenu', event => {
+      const target = event.target instanceof Element ? event.target : null;
+      const row = target?.closest('.soda-plugin-download-row');
+      const record = row ? findDownloadRecord(row.dataset.jobId) : undefined;
+      if (!record) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openDownloadContextMenu(event.clientX, event.clientY, record);
+    });
     page.append(header, tabs, list);
     host.appendChild(page);
     return page;
@@ -435,6 +448,75 @@
     downloadPage.hidden = false;
     downloadSidebar?.item?.classList.add('router-link-active');
     renderDownloadPage();
+  }
+
+  function closeDownloadContextMenu() {
+    if (!downloadContextMenu) return;
+    const menu = downloadContextMenu;
+    downloadContextMenu = undefined;
+    document.removeEventListener('click', closeDownloadContextMenu, true);
+    document.removeEventListener('contextmenu', closeDownloadContextMenu, true);
+    document.removeEventListener('keydown', closeDownloadContextMenuOnEscape, true);
+    menu.remove();
+  }
+
+  function closeDownloadContextMenuOnEscape(event) {
+    if (event.key === 'Escape') closeDownloadContextMenu();
+  }
+
+  function removeDownloadRecord(record) {
+    ignoredDownloadJobs.add(record.jobId);
+    downloads = downloads.filter(item => item.jobId !== record.jobId);
+    saveDownloads();
+    renderDownloadPage();
+    showPluginToast('\u5df2\u5220\u9664\u4e0b\u8f7d\u8bb0\u5f55', true);
+  }
+
+  function openDownloadLocation(record) {
+    if (!record.output) {
+      showPluginToast('\u672a\u627e\u5230\u97f3\u9891\u8f93\u51fa\u8def\u5f84');
+      return;
+    }
+    const normalized = String(record.output).replace(/[\\/][^\\/]*$/, '');
+    const url = encodeURI(`file:///${normalized.replace(/\\/g, '/')}`);
+    debugLog('download-location-open', { jobId: record.jobId, output: record.output, url });
+    if (!openExternalUrl(url)) showPluginToast('\u65e0\u6cd5\u6253\u5f00\u6587\u4ef6\u6240\u5728\u4f4d\u7f6e');
+  }
+
+  function openDownloadContextMenu(x, y, record) {
+    closeDownloadContextMenu();
+    const menu = document.createElement('div');
+    menu.className = 'menu soda-plugin-download-context-menu';
+    menu.setAttribute('data-v-a3c1393e', '');
+    const options = [];
+    if (record.status === 'completed') {
+      options.push({ label: '\u6253\u5f00\u6587\u4ef6\u6240\u5728\u4f4d\u7f6e', action: () => openDownloadLocation(record) });
+    }
+    options.push({ label: '\u5220\u9664', action: () => removeDownloadRecord(record) });
+    for (const option of options) {
+      const item = document.createElement('div');
+      item.className = 'menu-item';
+      item.setAttribute('data-v-6f2a15b2', '');
+      item.textContent = option.label;
+      item.addEventListener('click', event => {
+        event.stopPropagation();
+        closeDownloadContextMenu();
+        option.action();
+      });
+      menu.appendChild(item);
+    }
+    document.body.appendChild(menu);
+    const width = 200;
+    const left = Math.min(Math.max(8, x), window.innerWidth - width - 8);
+    const top = Math.min(Math.max(8, y), window.innerHeight - menu.offsetHeight - 8);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    downloadContextMenu = menu;
+    window.setTimeout(() => {
+      document.addEventListener('click', closeDownloadContextMenu, true);
+      document.addEventListener('contextmenu', closeDownloadContextMenu, true);
+      document.addEventListener('keydown', closeDownloadContextMenuOnEscape, true);
+    }, 0);
   }
 
   function mountDownloadSidebar() {
@@ -1101,6 +1183,15 @@
     };
   }
 
+  function playableFromElement(element) {
+    if (!element) return undefined;
+    return unwrapPlayable(element)
+      || componentPlayable(element)
+      || playableFromAttributes(element)
+      || playableFromRow(element)
+      || playableFromPlayer(element);
+  }
+
   function playerText(element, selectors) {
     for (const selector of selectors) {
       const node = element?.querySelector(selector);
@@ -1160,8 +1251,7 @@
     playerElements.forEach(element => candidates.push([element, 'player']));
     for (const [element, source] of candidates) {
       const captured = source === 'captured' && element?.name ? element : undefined;
-      const playable = captured || unwrapPlayable(element) || componentPlayable(element)
-        || playableFromAttributes(element) || playableFromRow(element) || playableFromPlayer(element);
+      const playable = captured || playableFromElement(element);
       if (playable) return { playable, source, element };
     }
     return undefined;
@@ -1171,7 +1261,7 @@
     const target = event.target instanceof Element ? event.target : null;
     const button = findOverflowButton(target);
     const row = target?.closest('.row');
-    const rowPlayable = playableFromRow(row);
+    const rowPlayable = playableFromElement(row);
     if (!button && !rowPlayable) return;
     if (!button) {
       lastRow = row;
@@ -1184,8 +1274,7 @@
     if (icon && !/(three|more|ellipsis|overflow|dot)/.test(marker)) return;
     const player = button.closest('.bottom-player, [class*="bottom-player"]');
     const playerPlayable = playableFromPlayer(player);
-    const playable = rowPlayable || componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button)
-      || playableFromAttributes(row) || playableFromRow(row) || playerPlayable;
+    const playable = rowPlayable || playableFromElement(button) || playerPlayable;
     lastPlayable = playable;
     lastMoreButton = button;
     lastRow = row;
@@ -1217,8 +1306,8 @@
         || text.includes('\u4e3e\u62a5\u6b4c\u66f2');
     });
     const currentPlayer = lastMoreButton?.closest('.bottom-player, [class*="bottom-player"]');
-    const playable = playableFromRow(lastRow) || playableFromPlayer(currentPlayer)
-      || componentPlayable(lastMoreButton) || componentPlayable(lastRow) || lastPlayable;
+    const playable = playableFromElement(lastRow) || playableFromElement(lastMoreButton)
+      || playableFromPlayer(currentPlayer) || lastPlayable;
     const debugKey = `${state.enabled}:${Boolean(nativeMenu)}:${Boolean(playable)}`;
     if (debugKey !== lastMenuDebugKey) {
       lastMenuDebugKey = debugKey;
@@ -1283,11 +1372,34 @@
   async function prepareNativeCache(playable, row) {
     debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality: state.quality });
     const playButton = row?.querySelector('.index .play-button, .play-button');
-    if (playButton && !row.classList.contains('active')) {
+    const expectedTitle = String(playable.name || '').trim().replace(/\s+/g, ' ');
+    const currentBefore = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
+    const currentTitle = String(currentBefore?.name || '').trim().replace(/\s+/g, ' ');
+    if (playButton && currentTitle !== expectedTitle) {
       debugLog('native-play-click', { button: describeElement(playButton) });
       playButton.click();
-      await delay(1000);
+    } else if (!playButton && row) {
+      debugLog('native-play-button-missing', { row: describeElement(row) });
+      row.click();
     }
+    let playerConfirmed = currentTitle === expectedTitle && Boolean(expectedTitle);
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await delay(500);
+      const current = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
+      const currentTitle = String(current?.name || '').trim().replace(/\s+/g, ' ');
+      if (expectedTitle && currentTitle === expectedTitle) {
+        playerConfirmed = true;
+        debugLog('native-player-confirmed', { attempt: attempt + 1, current: summarizePlayable(current) });
+        break;
+      }
+    }
+    if (!playerConfirmed) {
+      debugLog('native-player-timeout', {
+        expected: summarizePlayable(playable),
+        current: summarizePlayable(playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'))),
+      });
+    }
+    await delay(2500);
     debugLog('native-cache-quality-result', {
       trackId: playable.id,
       quality: state.quality,

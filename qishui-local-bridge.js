@@ -129,8 +129,20 @@ function requiredText(value, name, maxLength = 32768) {
   return value.trim();
 }
 
+function normalizeCacheQuality(value) {
+  return value === 'hi_res' ? 'lossless' : value;
+}
+
+function friendlyRestoreError(message) {
+  if (String(message).includes('No matching resourceId or chunkId')) {
+    return '\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId';
+  }
+  return message;
+}
+
 function runRestore(input, jobId) {
-  const quality = requiredText(input.quality, 'quality', 64);
+  const requestedQuality = requiredText(input.quality, 'quality', 64);
+  const quality = normalizeCacheQuality(requestedQuality);
   const outputDir = requiredText(input.outputDir, 'outputDir');
   const trackId = typeof input.trackId === 'string' ? input.trackId.trim() : '';
   const title = typeof input.title === 'string' ? input.title.trim() : '';
@@ -146,6 +158,7 @@ function runRestore(input, jobId) {
     title,
     artist,
     album,
+    requestedQuality,
     quality,
     outputDir,
   });
@@ -200,11 +213,11 @@ function runRestore(input, jobId) {
     const progressTimer = setInterval(() => {
       if (settled) return;
       const elapsed = Date.now() - startedAt;
-      const progress = Math.min(86, 18 + Math.floor(Math.min(1, elapsed / 60000) * 68));
+      const progress = Math.min(55, 18 + Math.floor(Math.min(1, elapsed / 120000) * 37));
       emitDownloadEvent('download-progress', input, jobId, {
         status: 'downloading',
         progress,
-        phase: '\u89e3\u5bc6\u5e76\u6821\u9a8c\u97f3\u9891',
+        phase: '\u7b49\u5f85\u6c7d\u6c34\u751f\u6210\u7f13\u5b58\u5e76\u6062\u590d\u97f3\u9891',
       });
     }, 500);
     const stopProgress = () => clearInterval(progressTimer);
@@ -273,14 +286,15 @@ function runRestore(input, jobId) {
         return;
       }
       const error = result?.error || stderr.trim() || `restore exited with code ${code}`;
+      const friendlyError = friendlyRestoreError(error);
       emitDownloadEvent('download-failed', input, jobId, {
         status: 'failed',
         progress: 100,
         phase: '\u6062\u590d\u5931\u8d25',
-        error,
+        error: friendlyError,
       });
-      bridgeLog('restore-failed', { jobId, error, outputDir });
-      reject(new Error(error));
+      bridgeLog('restore-failed', { jobId, error, friendlyError, outputDir });
+      reject(new Error(friendlyError));
     });
   });
 }
@@ -319,16 +333,17 @@ const server = http.createServer(async (request, response) => {
     const result = await runRestore(input, jobId);
     sendJson(response, 200, { ok: true, result });
   } catch (error) {
+    const friendlyError = friendlyRestoreError(error?.message || String(error));
     if (jobId) {
       emitDownloadEvent('download-failed', input, jobId, {
         status: 'failed',
         progress: 100,
         phase: '\u6062\u590d\u5931\u8d25',
-        error: error?.message || String(error),
+        error: friendlyError,
       });
     }
-    bridgeLog('request-failed', { jobId, message: error?.message || String(error) });
-    sendJson(response, 400, { ok: false, error: error?.message || String(error) });
+    bridgeLog('request-failed', { jobId, message: friendlyError });
+    sendJson(response, 400, { ok: false, error: friendlyError });
   }
 });
 

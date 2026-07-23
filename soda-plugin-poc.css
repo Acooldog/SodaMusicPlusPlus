@@ -465,6 +465,49 @@
   font-size: 14px;
 }
 
+.soda-plugin-download-context-menu {
+  position: fixed;
+  z-index: 10001;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 4px 0;
+  border-radius: 4px;
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.5);
+  background: #292929;
+  transform-origin: top left;
+  animation: soda-plugin-context-menu-enter 0.16s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.soda-plugin-download-context-menu .menu-item {
+  height: 40px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.soda-plugin-download-context-menu .menu-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+@keyframes soda-plugin-context-menu-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 .toast-container[data-soda-plugin-toast] {
   pointer-events: none;
   position: fixed;
