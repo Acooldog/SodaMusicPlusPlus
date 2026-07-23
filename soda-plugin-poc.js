@@ -427,7 +427,10 @@
         row.querySelector('.index .play-button, .play-button')?.click();
       }
       await delay(700);
-      await selectNativeQuality(state.quality);
+      const qualitySelected = await selectNativeQuality(state.quality);
+      if (!qualitySelected) {
+        throw new Error('\u672a\u627e\u5230\u539f\u751f\u97f3\u8d28\u9009\u62e9\u5668\uff0c\u672a\u5f00\u59cb\u6062\u590d');
+      }
       await delay(500);
       const result = await bridge('restore', {
         trackId: playable.id,
