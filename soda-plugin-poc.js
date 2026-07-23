@@ -1,5 +1,5 @@
 (() => {
-  const version = '8';
+  const version = '9';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -338,9 +338,9 @@
 
   function closeDownloadPage() {
     closeDownloadContextMenu();
+    setDownloadSidebarActive(false);
     if (!downloadPage) return;
     downloadPage.hidden = true;
-    downloadSidebar?.item?.classList.remove('router-link-active');
   }
 
   function createDownloadPage() {
@@ -446,10 +446,17 @@
   }
 
   function openDownloadPage() {
-    if (!downloadPage) downloadPage = createDownloadPage();
+    if (!downloadSidebar?.item?.isConnected) {
+      downloadSidebar = undefined;
+      mountDownloadSidebar();
+    }
+    if (!downloadPage || !downloadPage.isConnected) {
+      downloadPage = undefined;
+      downloadPage = createDownloadPage();
+    }
     if (!downloadPage) return;
     downloadPage.hidden = false;
-    downloadSidebar?.item?.classList.add('router-link-active');
+    setDownloadSidebarActive(true);
     renderDownloadPage();
   }
 
@@ -520,6 +527,20 @@
       document.addEventListener('contextmenu', closeDownloadContextMenu, true);
       document.addEventListener('keydown', closeDownloadContextMenuOnEscape, true);
     }, 0);
+  }
+
+  function setDownloadSidebarActive(active) {
+    const item = downloadSidebar?.item;
+    const sidebar = item?.closest('.sidebar') || document.querySelector('.sidebar');
+    if (!sidebar) return;
+    if (active) {
+      sidebar.querySelectorAll('.item').forEach(node => {
+        if (node !== item) node.classList.remove('active', 'router-link-active');
+      });
+      item?.classList.add('active', 'router-link-active');
+    } else {
+      item?.classList.remove('active', 'router-link-active');
+    }
   }
 
   function mountDownloadSidebar() {
