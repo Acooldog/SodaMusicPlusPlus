@@ -7,6 +7,9 @@ Windows client.
 
 - `soda-plugin-poc.js`: settings-page plugin entry point and download workflow.
 - `soda-plugin-poc.css`: native-style settings-page presentation.
+- `qishui-local-bridge.js`: loopback-only helper for the local cache restore step.
+- `qishui-start-bridge.vbs`: starts only the local bridge from the plugin item.
+- `qishui-shortcut-launcher.vbs`: starts the helper and then the Soda Music launcher.
 
 The `debug/` directory is reserved for local test pages, cache samples, and
 recovered media. It is ignored by Git. Do not force-add files from that
@@ -29,6 +32,23 @@ credentials. Do not commit such data to this repository. The repository
 ignore rules cover the debug directory, cache blobs, and common media formats,
 but the ignore rules are not a substitute for checking a change before
 committing it.
+
+## Local bridge
+
+The client package used for this PoC has a compiled native main process and does
+not expose a custom `soda-plugin://` protocol handler. The plugin therefore uses
+`qishui-local-bridge.js` as a local-only bridge on `127.0.0.1:18765`. It starts
+only from the desktop shortcut through `qishui-shortcut-launcher.vbs`, invokes
+the authorized local cache-recovery script, and does not provide a public or
+server-facing endpoint. Keep the bridge and the client on the same machine.
+
+The desktop shortcut must target `qishui-shortcut-launcher.vbs` through
+`wscript.exe`; launching the client executable directly will not start the
+bridge. Node.js is required at `C:\Program Files\nodejs\node.exe`.
+
+The plugin settings page also exposes a bridge status row. Clicking it starts
+`qishui-start-bridge.vbs` through the client external-URL service when the
+bridge is not running, then checks the loopback health endpoint.
 
 ## Legal and license notice
 

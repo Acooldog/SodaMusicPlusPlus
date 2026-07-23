@@ -1,5 +1,5 @@
 (() => {
-  const version = '3';
+  const version = '4';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -11,6 +11,8 @@
   const pluginTitle = '\u63d2\u4ef6';
   const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
   const downloadIconUrl = 'app://resources/soda-plugin-download.png';
+  const localBridgeUrl = 'http://127.0.0.1:18765';
+  const localBridgeLauncherUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
   const nativeMenuScope = 'data-v-6f2a15b2';
   const storageKey = 'soda-plugin-download-settings-v2';
   const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'hi_res', 'adapt', 'adapt_lower', 'adapt_lowest'];
@@ -34,6 +36,8 @@
   let choiceAnchor;
   let boundPageHooks = false;
   let lastMenuDebugKey;
+  let bridgeStatus = 'checking';
+  let bridgeStatusTimer;
 
   function debugLog(event, detail = {}) {
     const record = { at: new Date().toISOString(), event, detail };
@@ -246,6 +250,7 @@
     card.className = 'card soda-plugin-settings-card';
     card.append(
       createRow('enabled', '\u4e0b\u8f7d\u97f3\u4e50', state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'),
+      createRow('bridge', '\u672c\u5730\u6062\u590d\u6865\u63a5', bridgeStatusLabel()),
       createRow('quality', '\u9009\u62e9\u4e0b\u8f7d\u97f3\u8d28', qualityLabels[state.quality] || state.quality),
       createRow('directory', '\u8bbe\u7f6e\u4e0b\u8f7d\u76ee\u5f55', state.directory),
       createRow('github', 'GitHub\u5f00\u6e90\u4ed3\u5e93', 'Acooldog/QiShuiMusicPlugins'),
@@ -256,9 +261,11 @@
 
   function updateSettingValues(section) {
     const enabled = section.querySelector('[data-soda-plugin-value-enabled]');
+    const bridge = section.querySelector('[data-soda-plugin-value-bridge]');
     const quality = section.querySelector('[data-soda-plugin-value-quality]');
     const directory = section.querySelector('[data-soda-plugin-value-directory]');
     if (enabled) enabled.textContent = state.enabled ? '\u5f00\u542f' : '\u5173\u95ed';
+    if (bridge) bridge.textContent = bridgeStatusLabel();
     if (quality) quality.textContent = qualityLabels[state.quality] || state.quality;
     if (directory) directory.textContent = state.directory;
   }
@@ -344,6 +351,88 @@
     } catch (_) {
       return null;
     }
+  }
+
+  function bridgeStatusLabel() {
+    if (bridgeStatus === 'running') return '\u5df2\u5f00\u542f';
+    if (bridgeStatus === 'checking') return '\u68c0\u6d4b\u4e2d';
+    return '\u672a\u5f00\u542f';
+  }
+
+  async function isLocalBridgeRunning() {
+    const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 1200) : undefined;
+    try {
+      const response = await fetch(`${localBridgeUrl}/health`, {
+        cache: 'no-store',
+        signal: controller?.signal,
+      });
+      if (!response.ok) return false;
+      const result = await response.json();
+      return result?.ok === true && result?.service === 'qishui-local-bridge';
+    } catch (_) {
+      return false;
+    } finally {
+      if (timer) window.clearTimeout(timer);
+    }
+  }
+
+  function openExternalUrl(url) {
+    const transport = window.transportPort;
+    if (transport && typeof transport.sendTransport === 'function') {
+      try {
+        transport.sendTransport({
+          type: 'method.invoke',
+          fromWorkerId: 'rendererMain',
+          toServiceId: 'utils',
+          methodName: 'openUrl',
+          requestId: `soda-plugin-open-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          arguments: [url],
+          callbacks: {},
+        });
+        return true;
+      } catch (_) {}
+    }
+    try {
+      return Boolean(window.open(url, '_blank', 'noopener,noreferrer'));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function refreshBridgeStatus(section) {
+    bridgeStatus = await isLocalBridgeRunning() ? 'running' : 'stopped';
+    updateSettingValues(section);
+  }
+
+  async function startLocalBridge(section) {
+    if (await isLocalBridgeRunning()) {
+      bridgeStatus = 'running';
+      updateSettingValues(section);
+      showPluginToast('\u672c\u5730\u6062\u590d\u6865\u63a5\u5df2\u5728\u8fd0\u884c', true);
+      return;
+    }
+    debugLog('bridge-start-request', { launcher: localBridgeLauncherUrl });
+    if (!openExternalUrl(localBridgeLauncherUrl)) {
+      showPluginToast('\u65e0\u6cd5\u6253\u5f00\u672c\u5730\u6062\u590d\u6865\u63a5\u542f\u52a8\u811a\u672c');
+      return;
+    }
+    bridgeStatus = 'checking';
+    updateSettingValues(section);
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await delay(300);
+      if (await isLocalBridgeRunning()) {
+        bridgeStatus = 'running';
+        updateSettingValues(section);
+        debugLog('bridge-started', { attempt: attempt + 1 });
+        showPluginToast('\u672c\u5730\u6062\u590d\u6865\u63a5\u5df2\u5f00\u542f', true);
+        return;
+      }
+    }
+    bridgeStatus = 'stopped';
+    updateSettingValues(section);
+    debugLog('bridge-start-timeout');
+    showPluginToast('\u672c\u5730\u6062\u590d\u6865\u63a5\u672a\u542f\u52a8');
   }
 
   function firstExisting(runtime, paths) {
@@ -517,6 +606,26 @@
     if (url.hostname === 'restore' && runtimeAvailable) {
       debugLog('bridge-request', { pathname, mode: 'renderer-node' });
       return restoreFromRenderer(body);
+    }
+    if (url.hostname === 'restore') {
+      debugLog('bridge-request', { pathname, mode: 'local-loopback', url: `${localBridgeUrl}/restore` });
+      return fetch(`${localBridgeUrl}/restore`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      }).then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.error || `local bridge error ${response.status}`);
+        }
+        return result.result || result;
+      }).catch(error => {
+        const message = error?.name === 'TypeError'
+          ? '\u672c\u5730\u6062\u590d\u6865\u63a5\u672a\u8fd0\u884c\uff0c\u8bf7\u901a\u8fc7\u684c\u9762\u5feb\u6377\u65b9\u5f0f\u542f\u52a8\u6c7d\u6c34\u97f3\u4e50'
+          : error?.message || String(error);
+        debugLog('bridge-error', { pathname, mode: 'local-loopback', message });
+        throw new Error(message);
+      });
     }
     debugLog('bridge-request', { pathname, mode: 'scheme-fetch', runtimeAvailable });
     const options = body === undefined ? {} : {
@@ -703,6 +812,41 @@
     };
   }
 
+  function playerText(element, selectors) {
+    for (const selector of selectors) {
+      const node = element?.querySelector(selector);
+      const text = String(node?.textContent || '').trim().replace(/\s+/g, ' ');
+      if (text) return text;
+    }
+    return '';
+  }
+
+  function playableFromPlayer(element) {
+    if (!element) return undefined;
+    const name = playerText(element, [
+      '.track .info .title',
+      '.track .title',
+      '.info .title',
+      '.track [class*="title"]',
+    ]);
+    const artist = playerText(element, [
+      '.track .info .desc',
+      '.track .info .artist',
+      '.track [class*="artist"]',
+      '.track [class*="desc"]',
+    ]);
+    if (!name || /^(\u64ad\u653e|\u6682\u505c|\u4e0a\u4e00\u9996|\u4e0b\u4e00\u9996|\u97f3\u6548|\u6b4c\u8bcd|\u65e0\u635f|\u6781\u9ad8|Hi-Res)$/i.test(name)) {
+      return undefined;
+    }
+    return {
+      id: '',
+      media_type: 'track',
+      name,
+      artists: artist ? [{ name: artist }] : [],
+      album: undefined,
+    };
+  }
+
   function findOverflowButton(target) {
     let cursor = target;
     for (let depth = 0; cursor && depth < 8; depth += 1, cursor = cursor.parentElement) {
@@ -714,18 +858,21 @@
   }
 
   function resolvePlayableContext() {
+    const currentPlayer = lastMoreButton?.closest('.bottom-player, [class*="bottom-player"]')
+      || document.querySelector('.bottom-player, [class*="bottom-player"]');
     const candidates = [
-      [lastPlayable, 'captured'],
-      [lastMoreButton, 'overflow-button'],
       [lastRow, 'song-row'],
+      [currentPlayer, 'player'],
+      [lastMoreButton, 'overflow-button'],
       [document.querySelector('.row.active'), 'active-row'],
+      [lastPlayable, 'captured'],
     ];
-    const playerElements = [...document.querySelectorAll('[class*="player"], [class*="Player"]')].slice(0, 12);
+    const playerElements = [...document.querySelectorAll('.bottom-player, [class*="bottom-player"]')].slice(0, 12);
     playerElements.forEach(element => candidates.push([element, 'player']));
     for (const [element, source] of candidates) {
       const captured = source === 'captured' && element?.name ? element : undefined;
       const playable = captured || unwrapPlayable(element) || componentPlayable(element)
-        || playableFromAttributes(element) || playableFromRow(element);
+        || playableFromAttributes(element) || playableFromRow(element) || playableFromPlayer(element);
       if (playable) return { playable, source, element };
     }
     return undefined;
@@ -739,8 +886,10 @@
     const marker = `${icon} ${button.className} ${button.getAttribute('aria-label') || ''}`.toLowerCase();
     if (icon && !/(three|more|ellipsis|overflow|dot)/.test(marker)) return;
     const row = button.closest('.row');
+    const player = button.closest('.bottom-player, [class*="bottom-player"]');
+    const playerPlayable = playableFromPlayer(player);
     const playable = componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button)
-      || playableFromAttributes(row) || playableFromRow(row);
+      || playableFromAttributes(row) || playableFromRow(row) || playerPlayable;
     lastPlayable = playable;
     lastMoreButton = button;
     lastRow = row;
@@ -748,7 +897,9 @@
       icon,
       button: describeElement(button),
       row: describeElement(row),
+      player: describeElement(player),
       playable: summarizePlayable(playable),
+      playerPlayable: summarizePlayable(playerPlayable),
       vue: vueSnapshot(button),
     });
     const section = document.querySelector(`[${sectionMarker}]`);
@@ -891,6 +1042,10 @@
         showPluginToast(`\u4e0b\u8f7d\u97f3\u4e50\u5df2${state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
       });
     });
+    section.querySelector(`[${rowMarker}="bridge"]`).addEventListener('click', event => {
+      event.stopPropagation();
+      startLocalBridge(section);
+    });
     section.querySelector(`[${rowMarker}="quality"]`).addEventListener('click', event => {
       event.stopPropagation();
       openChoiceMenu(event.currentTarget, qualityOptions(lastPlayable), state.quality, key => {
@@ -933,6 +1088,10 @@
     }
     bindSettingsRows(section);
     updateSettingValues(section);
+    if (!bridgeStatusTimer) {
+      refreshBridgeStatus(section);
+      bridgeStatusTimer = window.setInterval(() => refreshBridgeStatus(section), 5000);
+    }
     updateMetadata(section);
     bindNativeNavReset(ui);
   }
