@@ -33,7 +33,20 @@
   function loadState() {
     const defaults = { enabled: false, quality: 'highest', directory: 'C:/QiShuiDownload' };
     try {
-      return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey) || '{}') };
+      const stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
+      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return defaults;
+      const quality = typeof stored.quality === 'string' && /^[a-z0-9_-]{1,64}$/i.test(stored.quality)
+        ? stored.quality
+        : defaults.quality;
+      const directory = typeof stored.directory === 'string' && stored.directory.trim().length <= 32768
+        && stored.directory.trim()
+        ? stored.directory.trim()
+        : defaults.directory;
+      return {
+        enabled: stored.enabled === true,
+        quality,
+        directory,
+      };
     } catch (_) {
       return defaults;
     }
