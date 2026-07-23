@@ -1,5 +1,5 @@
 (() => {
-  const version = '2';
+  const version = '3';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -10,6 +10,8 @@
   const cardScope = 'data-v-3210cc0c';
   const pluginTitle = '\u63d2\u4ef6';
   const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
+  const downloadIconUrl = 'app://resources/soda-plugin-download.png';
+  const nativeMenuScope = 'data-v-6f2a15b2';
   const storageKey = 'soda-plugin-download-settings-v2';
   const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'hi_res', 'adapt', 'adapt_lower', 'adapt_lowest'];
   const qualityLabels = {
@@ -36,7 +38,7 @@
     const record = { at: new Date().toISOString(), event, detail };
     try {
       const previous = JSON.parse(localStorage.getItem('soda-plugin-debug-log-v1') || '[]');
-      const entries = Array.isArray(previous) ? previous.slice(-39) : [];
+      const entries = Array.isArray(previous) ? previous.slice(-79) : [];
       entries.push(record);
       localStorage.setItem('soda-plugin-debug-log-v1', JSON.stringify(entries));
     } catch (_) {}
@@ -488,11 +490,15 @@
   function bridge(pathname, body) {
     const url = new URL(`soda-plugin://${pathname}`);
     if (url.hostname === 'choose-directory') {
+      debugLog('bridge-request', { pathname, mode: 'renderer-directory-picker' });
       return chooseDirectoryFromRenderer();
     }
-    if (url.hostname === 'restore' && getNodeRuntime()) {
+    const runtimeAvailable = Boolean(getNodeRuntime());
+    if (url.hostname === 'restore' && runtimeAvailable) {
+      debugLog('bridge-request', { pathname, mode: 'renderer-node' });
       return restoreFromRenderer(body);
     }
+    debugLog('bridge-request', { pathname, mode: 'scheme-fetch', runtimeAvailable });
     const options = body === undefined ? {} : {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -502,6 +508,9 @@
       const result = await response.json();
       if (!response.ok || result.ok === false) throw new Error(result.error || `bridge error ${response.status}`);
       return result.result || result;
+    }).catch(error => {
+      debugLog('bridge-error', { pathname, message: error?.message || String(error) });
+      throw error;
     });
   }
 
@@ -562,34 +571,139 @@
         const possible = [
           candidate,
           candidate?.playable,
+          candidate?.currentPlayable,
           candidate?.track,
           candidate?.song,
           candidate?.item,
           candidate?.data,
+          candidate?.music,
+          candidate?.media,
+          candidate?.entity,
+          candidate?.resource,
+          candidate?.currentTrack,
         ];
         for (const value of possible) {
-          const resolved = value?.value && typeof value.value === 'object' ? value.value : value;
-          if (resolved?.id && typeof resolved === 'object') return resolved;
-          if (resolved?.playable?.id && typeof resolved.playable === 'object') return resolved.playable;
+          const resolved = unwrapPlayable(value);
+          if (resolved) return resolved;
         }
       }
     }
     return undefined;
   }
 
+  function unwrapPlayable(value, seen = new Set(), depth = 0) {
+    const resolved = value?.value && typeof value.value === 'object' ? value.value : value;
+    if (!resolved || typeof resolved !== 'object' || seen.has(resolved) || depth > 2) return undefined;
+    if (typeof Element !== 'undefined' && resolved instanceof Element) return undefined;
+    seen.add(resolved);
+    if (resolved.id !== undefined && resolved.id !== null && resolved.id !== '') return resolved;
+    for (const key of ['playable', 'currentPlayable', 'track', 'song', 'item', 'data', 'music', 'media', 'entity', 'resource', 'currentTrack']) {
+      const candidate = unwrapPlayable(resolved[key], seen, depth + 1);
+      if (candidate) return candidate;
+    }
+    return undefined;
+  }
+
+  function summarizePlayable(playable) {
+    if (!playable || typeof playable !== 'object') return undefined;
+    return {
+      id: playable.id ?? playable.track?.id ?? '',
+      name: playable.name || playable.track?.name || '',
+      mediaType: playable.media_type || playable.type || playable.track?.media_type || '',
+      artists: Array.isArray(playable.artists)
+        ? playable.artists.map(item => item?.name).filter(Boolean).slice(0, 3)
+        : [],
+      album: playable.album?.name || playable.track?.album?.name || '',
+      bitRates: Array.isArray(playable.bit_rates) ? playable.bit_rates.map(item => item?.quality).filter(Boolean) : [],
+    };
+  }
+
+  function describeElement(element) {
+    if (!element) return undefined;
+    const data = {};
+    for (const attribute of element.attributes || []) {
+      if (/^data-(track|media|playable|song|resource)-id$/i.test(attribute.name)) data[attribute.name] = attribute.value;
+    }
+    return {
+      tag: element.tagName?.toLowerCase() || '',
+      className: String(element.className || ''),
+      text: String(element.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120),
+      data,
+    };
+  }
+
+  function vueSnapshot(element) {
+    return findInstance(element).slice(0, 12).map(instance => ({
+      name: instance.type?.name || instance.type?.__name || '',
+      props: Object.keys(instance.props || {}).slice(0, 32),
+      setup: Object.keys(instance.setupState || {}).slice(0, 32),
+    }));
+  }
+
+  function playableFromAttributes(element) {
+    let cursor = element;
+    for (let depth = 0; cursor && depth < 8; depth += 1, cursor = cursor.parentElement) {
+      const id = ['data-track-id', 'data-playable-id', 'data-media-id', 'data-song-id', 'data-resource-id', 'data-id']
+        .map(attribute => cursor.getAttribute(attribute))
+        .find(value => value);
+      if (!id) continue;
+      const row = cursor.closest('.row');
+      return {
+        id,
+        media_type: 'track',
+        name: row?.querySelector('.col.track')?.textContent?.trim() || '',
+        artists: [],
+        album: { name: row?.querySelector('.col.album')?.textContent?.trim() || '' },
+      };
+    }
+    return undefined;
+  }
+
+  function findOverflowButton(target) {
+    let cursor = target;
+    for (let depth = 0; cursor && depth < 8; depth += 1, cursor = cursor.parentElement) {
+      const icon = String(componentProp(cursor, 'icon') || '').toLowerCase();
+      const marker = `${icon} ${cursor.className} ${cursor.getAttribute('aria-label') || ''} ${cursor.getAttribute('title') || ''}`.toLowerCase();
+      if (/(three[-_ ]?points|more|ellipsis|overflow|dot)/.test(marker)) return cursor;
+    }
+    return target?.closest('.button.icon, .button-icon, .more, [class*="more"], [aria-label*="\u66f4\u591a"], [title*="\u66f4\u591a"]');
+  }
+
+  function resolvePlayableContext() {
+    const candidates = [
+      [lastPlayable, 'captured'],
+      [lastMoreButton, 'overflow-button'],
+      [lastRow, 'song-row'],
+      [document.querySelector('.row.active'), 'active-row'],
+    ];
+    const playerElements = [...document.querySelectorAll('[class*="player"], [class*="Player"]')].slice(0, 12);
+    playerElements.forEach(element => candidates.push([element, 'player']));
+    for (const [element, source] of candidates) {
+      const playable = unwrapPlayable(element) || componentPlayable(element) || playableFromAttributes(element);
+      if (playable) return { playable, source, element };
+    }
+    return undefined;
+  }
+
   function capturePlayable(event) {
     const target = event.target instanceof Element ? event.target : null;
-    const button = target?.closest('.button.icon, .more, [aria-label*="\u66f4\u591a"], [title*="\u66f4\u591a"]');
+    const button = findOverflowButton(target);
     if (!button) return;
     const icon = String(componentProp(button, 'icon') || '').toLowerCase();
     const marker = `${icon} ${button.className} ${button.getAttribute('aria-label') || ''}`.toLowerCase();
     if (icon && !/(three|more|ellipsis|overflow|dot)/.test(marker)) return;
-    const playable = componentPlayable(button) || componentPlayable(button.closest('.row'));
-    debugLog('overflow-click', { icon, className: String(button.className), hasPlayable: Boolean(playable) });
-    if (!playable) return;
+    const row = button.closest('.row');
+    const playable = componentPlayable(button) || componentPlayable(row) || playableFromAttributes(button) || playableFromAttributes(row);
     lastPlayable = playable;
     lastMoreButton = button;
-    lastRow = button.closest('.row');
+    lastRow = row;
+    debugLog('overflow-click', {
+      icon,
+      button: describeElement(button),
+      row: describeElement(row),
+      playable: summarizePlayable(playable),
+      vue: vueSnapshot(button),
+    });
     const section = document.querySelector(`[${sectionMarker}]`);
     if (section) updateMetadata(section);
     window.setTimeout(syncDownloadMenu, 0);
@@ -619,16 +733,40 @@
     if (nativeMenu.querySelector(`[${menuMarker}]`)) return;
     const item = document.createElement('div');
     item.className = 'menu-item soda-plugin-download-item';
+    item.setAttribute(nativeMenuScope, '');
     item.setAttribute(menuMarker, '');
-    item.textContent = '\u4e0b\u8f7d\u97f3\u4e50';
+    const icon = document.createElement('div');
+    icon.className = 'icon';
+    icon.setAttribute(nativeMenuScope, '');
+    const image = document.createElement('img');
+    image.src = downloadIconUrl;
+    image.alt = '';
+    image.setAttribute('aria-hidden', 'true');
+    icon.appendChild(image);
+    item.append(icon, document.createTextNode('\u4e0b\u8f7d\u97f3\u4e50'));
     item.addEventListener('click', () => {
       window.setTimeout(() => {
-        const selected = lastPlayable || componentPlayable(lastMoreButton) || componentPlayable(lastRow);
-        debugLog('download-click', { hasPlayable: Boolean(selected), enabled: state.enabled });
+        const context = resolvePlayableContext();
+        const selected = context?.playable;
+        debugLog('download-click', {
+          enabled: state.enabled,
+          selected: summarizePlayable(selected),
+          source: context?.source || '',
+          button: describeElement(lastMoreButton),
+          row: describeElement(lastRow),
+        });
         if (!selected) {
+          debugLog('playable-missing', {
+            button: describeElement(lastMoreButton),
+            row: describeElement(lastRow),
+            buttonVue: vueSnapshot(lastMoreButton),
+            rowVue: vueSnapshot(lastRow),
+            activeRow: describeElement(document.querySelector('.row.active')),
+          });
           showPluginToast('\u672a\u8bc6\u522b\u5f53\u524d\u6b4c\u66f2');
           return;
         }
+        lastPlayable = selected;
         startDownload(selected, lastRow);
       }, 0);
     });
@@ -643,20 +781,41 @@
     else nativeMenu.appendChild(item);
   }
 
-  async function selectNativeQuality(quality) {
+  async function selectNativeQuality(quality, playable) {
     const qualityButton = document.querySelector('.quality-select-button-wrapper');
-    if (!qualityButton) return false;
+    if (!qualityButton) {
+      debugLog('quality-selector-missing', { quality });
+      return false;
+    }
     if (!document.querySelector('.quality-list')) qualityButton.click();
     await delay(250);
-    const labels = qualityOptions(lastPlayable).find(item => item.key === quality);
+    const labels = qualityOptions(playable || lastPlayable).find(item => item.key === quality);
     const wanted = labels?.label || quality;
-    const item = [...document.querySelectorAll('.quality-list > div')].find(node => {
+    const items = [...document.querySelectorAll('.quality-list > div, .quality-list .menu-item')];
+    const item = items.find(node => {
       const text = node.textContent || '';
       return text.includes(wanted) || text.toLowerCase().includes(quality.toLowerCase());
     });
+    debugLog('quality-selector-result', { quality, wanted, itemCount: items.length, found: Boolean(item) });
     if (!item) return false;
     item.click();
     return true;
+  }
+
+  async function prepareNativeCache(playable, row) {
+    debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality: state.quality });
+    const playButton = row?.querySelector('.index .play-button, .play-button');
+    if (playButton && !row.classList.contains('active')) {
+      debugLog('native-play-click', { button: describeElement(playButton) });
+      playButton.click();
+      await delay(1000);
+    }
+    const qualitySelected = await selectNativeQuality(state.quality, playable);
+    if (!qualitySelected) {
+      throw new Error('\u672a\u627e\u5230\u539f\u751f\u97f3\u8d28\u9009\u62e9\u5668\uff0c\u672a\u5f00\u59cb\u7f13\u5b58');
+    }
+    debugLog('native-cache-quality-selected', { trackId: playable.id, quality: state.quality });
+    await delay(1500);
   }
 
   async function startDownload(playable, row) {
@@ -665,15 +824,8 @@
     const title = playable.name || '\u672a\u77e5\u6b4c\u66f2';
     showPluginToast(`\u6b63\u5728\u7f13\u5b58\uff1a${title}`);
     try {
-      if (row && !row.classList.contains('active')) {
-        row.querySelector('.index .play-button, .play-button')?.click();
-      }
-      await delay(700);
-      const qualitySelected = await selectNativeQuality(state.quality);
-      if (!qualitySelected) {
-        throw new Error('\u672a\u627e\u5230\u539f\u751f\u97f3\u8d28\u9009\u62e9\u5668\uff0c\u672a\u5f00\u59cb\u6062\u590d');
-      }
-      await delay(500);
+      await prepareNativeCache(playable, row);
+      debugLog('restore-start', { trackId: playable.id, quality: state.quality, outputDir: state.directory });
       const result = await bridge('restore', {
         trackId: playable.id,
         quality: state.quality,
@@ -682,8 +834,10 @@
         artist: (playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '),
         album: playable.album?.name || '',
       });
+      debugLog('restore-finished', { trackId: playable.id, quality: state.quality, output: result.output || '' });
       showPluginToast(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
     } catch (error) {
+      debugLog('download-error', { message: error?.message || String(error), playable: summarizePlayable(playable), quality: state.quality });
       showPluginToast(`\u4e0b\u8f7d\u5931\u8d25\uff1a${error.message}`);
     } finally {
       state.downloading = false;

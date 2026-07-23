@@ -203,6 +203,19 @@
   border-radius: 4px;
   box-shadow: 0 12px 24px 0 rgba(0, 0, 0, 0.5);
   background: rgba(41, 41, 41, 1);
+  transform-origin: right top;
+  animation: soda-plugin-popper-enter 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes soda-plugin-popper-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .soda-plugin-choice-item {
@@ -231,6 +244,24 @@
 
 .soda-plugin-download-item {
   color: rgba(255, 255, 255, 0.85);
+}
+
+.soda-plugin-download-item .icon {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+}
+
+.soda-plugin-download-item .icon img {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 .toast-container[data-soda-plugin-toast] {
