@@ -264,6 +264,8 @@
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
+  let visualCoverMutationObserver;
+  let visualCoverObservationRoot;
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
@@ -500,6 +502,31 @@
     const hiddenClass = 'soda-plugin-particle-cover-source-hidden';
     const nodes = new Set([visualCoveredImage, visualCoverContainer].filter(Boolean));
     nodes.forEach(node => node.classList.toggle(hiddenClass, hidden));
+  }
+
+  function stopVisualCoverSourceObserver() {
+    visualCoverMutationObserver?.disconnect();
+    visualCoverMutationObserver = undefined;
+    visualCoverObservationRoot = undefined;
+  }
+
+  function watchVisualCoverSource(coverElement, coverContainer) {
+    if (typeof MutationObserver !== 'function') return;
+    const root = coverContainer?.parentElement || coverContainer || coverElement?.parentElement;
+    if (!root) return;
+    if (visualCoverMutationObserver && visualCoverObservationRoot === root) return;
+    stopVisualCoverSourceObserver();
+    visualCoverObservationRoot = root;
+    visualCoverMutationObserver = new MutationObserver(() => {
+      if (!visualStage?.isConnected || !visualStageParticles.length) return;
+      setVisualCoverSourceHidden(true);
+    });
+    visualCoverMutationObserver.observe(root, {
+      attributes: true,
+      attributeFilter: ['class', 'style', 'src'],
+      childList: true,
+      subtree: true,
+    });
   }
 
   function createModePlaceholder() {
@@ -1088,6 +1115,7 @@
 
   function stopVisualStage() {
     clearVisualFullscreenTransition();
+    stopVisualCoverSourceObserver();
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
     visualStageFrame = undefined;
     visualStageLastFrame = 0;
@@ -1395,6 +1423,7 @@
     }
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
+    watchVisualCoverSource(coverElement, coverContainer);
     resizeVisualStage();
     const source = coverElement.currentSrc
       || coverElement.src
@@ -1450,6 +1479,7 @@
       visualStage.style.removeProperty('--soda-plugin-cover-image');
       buildCoverParticles(undefined);
     }
+    if (visualStageParticles.length) setVisualCoverSourceHidden(true);
     applyVisualSettings(visibleLyricsHost());
     if (!visualStageFrame) visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
