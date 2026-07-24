@@ -1,0 +1,10 @@
+{
+  "name": "qishui-music-plugins",
+  "private": true,
+  "scripts": {
+    "build:plugin": "node src/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.5"
+  }
+}

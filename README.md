@@ -5,9 +5,11 @@ Windows client.
 
 ## Source
 
-- `soda-plugin-poc.js`: settings-page plugin entry point and download workflow.
-- `soda-plugin-poc.css`: native-style settings-page presentation.
-- `qishui-local-bridge.js`: loopback-only helper for the local cache restore step.
+- `soda-plugin-poc.js`: generated browser-loadable plugin entry point.
+- `src/entry.js`: source composition entry used to build the root plugin file.
+- `src/presentation/plugin-runtime.js`: renderer lifecycle and feature composition.
+- `src/style/soda-plugin-poc.css`: native-style settings-page presentation.
+- `src/bridge/entry.js`: loopback-only bridge composition root.
 - `qishui-start-bridge.vbs`: starts only the local bridge from the plugin item.
 - `qishui-shortcut-launcher.vbs`: starts the helper and then the Soda Music launcher.
 
@@ -37,7 +39,7 @@ committing it.
 
 The client package used for this PoC has a compiled native main process and does
 not expose a custom `soda-plugin://` protocol handler. The plugin therefore uses
-`qishui-local-bridge.js` as a local-only bridge on `127.0.0.1:18765`. It starts
+`src/bridge/entry.js` as a local-only bridge on `127.0.0.1:18765`. It starts
 only from the desktop shortcut through `qishui-shortcut-launcher.vbs`, invokes
 the authorized local cache-recovery script, and does not provide a public or
 server-facing endpoint. Keep the bridge and the client on the same machine.
@@ -63,6 +65,20 @@ The bridge exposes `/events` as a Server-Sent Events stream for download jobs.
 It reports `download-started`, `download-progress`, `download-completed`, and
 `download-failed` events. The plugin renders these events in the sidebar item
 `下载列表`, with separate `正在下载` and `下载完成` tabs.
+
+## Build
+
+Install the development dependency once, then rebuild the browser entry after
+source changes:
+
+```text
+npm install
+npm run build:plugin
+```
+
+The generated `soda-plugin-poc.js` is the only plugin entry loaded by the
+client. Keep CSS source under `src/style`; deployment copies that file to the
+client resource name `soda-plugin-poc.css`.
 
 ## Legal and license notice
 
@@ -98,11 +114,11 @@ The project uses a three-layer architecture:
 - Application: download use cases, cache-restore orchestration, progress state transitions, and error feedback.
 - Infrastructure: loopback HTTP/SSE, Soda transport calls, persistence, child processes, and FFmpeg adapters.
 
-`qishui-local-bridge.js` is now only the composition root. Its implementations
-are under `src/bridge/`. The plugin keeps a single browser-loadable entry point,
-but its download path is organized into domain records, application services,
-infrastructure gateways, and presentation controllers so no new bundler is
-required at runtime.
+`src/bridge/entry.js` is the bridge composition root. Its implementations
+are under `src/bridge/`. The plugin source is organized into domain records,
+application services, infrastructure gateways, and presentation controllers.
+The build bundles those modules before runtime, so the client still loads one
+browser entry and does not need a module loader.
 
 The lightweight Mineradio visual mode is an independent implementation that
 only takes interaction and presentation direction from the public Mineradio

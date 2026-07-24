@@ -2,12 +2,12 @@
 
 const http = require('http');
 const path = require('path');
-const { createLogger } = require('./src/bridge/logger');
-const { createRuntimeResolver } = require('./src/bridge/runtime');
-const { DownloadEventBus } = require('./src/bridge/events');
-const { RestoreService } = require('./src/bridge/restore-service');
-const { createBridgeServer } = require('./src/bridge/http-server');
-const { friendlyRestoreError, normalizeCacheQuality } = require('./src/bridge/restore-input');
+const { createLogger } = require('./logger');
+const { createRuntimeResolver } = require('./runtime');
+const { DownloadEventBus } = require('./events');
+const { RestoreService } = require('./restore-service');
+const { createBridgeServer } = require('./http-server');
+const { friendlyRestoreError, normalizeCacheQuality } = require('./restore-input');
 
 const HOST = '127.0.0.1';
 const PORT = 18765;
@@ -16,7 +16,7 @@ const RESTORE_TIMEOUT_MS = 180000;
 
 function createBridgeApplication({ httpModule = http, resolveRuntime = createRuntimeResolver() } = {}) {
   // Composition root: infrastructure is assembled here, while services remain injectable in tests.
-  const logger = createLogger(path.join(__dirname, 'debug', 'qishui-bridge.log'));
+  const logger = createLogger(path.join(__dirname, '..', '..', 'debug', 'qishui-bridge.log'));
   const events = new DownloadEventBus({ logger });
   const restoreService = new RestoreService({
     runtime: resolveRuntime,
