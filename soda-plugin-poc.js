@@ -281,19 +281,13 @@
   let visualAudioPreviousBass = 0;
   let visualResizeBound = false;
   let visualFullscreenButton;
-  let visualFullscreenLayer;
-  let visualFullscreenCanvas;
-  let visualFullscreenCanvasWidth = 0;
-  let visualFullscreenCanvasHeight = 0;
-  let visualFullscreenCanvasRatio = 0;
-  let visualFullscreenParticles = [];
   let visualFullscreenProgress = 0;
   let visualFullscreenTarget = false;
   let visualFullscreenAnimating = false;
   let visualFullscreenTransitionFrom = 0;
   let visualFullscreenTransitionStartedAt = 0;
   let visualFullscreenFinishTimer;
-  const visualFullscreenTransitionDuration = 1100;
+  const visualFullscreenTransitionDuration = 420;
   const visualStageRerenderGraceMs = 3500;
   const visualRhythmPoints = [
     { seed: 0.17, speed: 0.82, radius: 0.13 },
@@ -871,67 +865,6 @@
     }
   }
 
-  function resizeVisualFullscreenCanvas() {
-    if (!visualFullscreenCanvas) return;
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-    const width = Math.max(1, Math.round(window.innerWidth));
-    const height = Math.max(1, Math.round(window.innerHeight));
-    const pixelWidth = Math.max(1, Math.floor(width * ratio));
-    const pixelHeight = Math.max(1, Math.floor(height * ratio));
-    const resized = visualFullscreenCanvasWidth !== width
-      || visualFullscreenCanvasHeight !== height
-      || visualFullscreenCanvasRatio !== ratio
-      || visualFullscreenCanvas.width !== pixelWidth
-      || visualFullscreenCanvas.height !== pixelHeight;
-    visualFullscreenCanvas.style.width = `${width}px`;
-    visualFullscreenCanvas.style.height = `${height}px`;
-    if (resized) {
-      visualFullscreenCanvas.width = pixelWidth;
-      visualFullscreenCanvas.height = pixelHeight;
-      visualFullscreenCanvasWidth = width;
-      visualFullscreenCanvasHeight = height;
-      visualFullscreenCanvasRatio = ratio;
-      visualFullscreenCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
-    }
-    if (visualFullscreenLayer && visualStageParticles.length && !visualFullscreenAnimating) {
-      captureVisualFullscreenParticles();
-    }
-  }
-
-  function ensureVisualFullscreenLayer() {
-    if (visualFullscreenLayer && visualFullscreenCanvas) return;
-    visualFullscreenLayer = document.createElement('div');
-    visualFullscreenLayer.className = 'soda-plugin-mineradio-fullscreen-layer';
-    visualFullscreenLayer.setAttribute(visualFullscreenMarker, 'layer');
-    visualFullscreenCanvas = document.createElement('canvas');
-    visualFullscreenCanvas.className = 'soda-plugin-mineradio-fullscreen-canvas';
-    visualFullscreenLayer.appendChild(visualFullscreenCanvas);
-    document.body.appendChild(visualFullscreenLayer);
-    if (visualStageImageSource) {
-      visualFullscreenLayer.style.setProperty('--soda-plugin-cover-image', `url(${visualStageImageSource})`);
-    }
-    resizeVisualFullscreenCanvas();
-  }
-
-  function captureVisualFullscreenParticles() {
-    if (!visualStage || !visualStageParticles.length) return;
-    const stageRect = visualStage.getBoundingClientRect();
-    const sourceArea = Math.max(1, stageRect.width * stageRect.height);
-    const targetArea = Math.max(1, window.innerWidth * window.innerHeight);
-    const sizeScale = Math.max(1.8, Math.min(3.8, Math.sqrt(targetArea / sourceArea)));
-    visualFullscreenParticles = visualStageParticles.map(particle => ({
-      ...particle,
-      startX: stageRect.left + particle.baseX,
-      startY: stageRect.top + particle.baseY,
-      targetX: particle.normalX * window.innerWidth,
-      targetY: particle.normalY * window.innerHeight,
-      targetSize: Math.min(12, Math.max(particle.baseSize, particle.baseSize * sizeScale)),
-      delay: 0.12 + (particle.normalX * 0.5 + particle.normalY * 0.32) * 0.24 + particle.random * 0.12,
-      directionX: particle.normalX < 0.5 ? -1 : 1,
-      directionY: particle.normalY < 0.5 ? -1 : 1,
-    }));
-  }
-
   function fullscreenEase(value) {
     const clamped = Math.max(0, Math.min(1, value));
     return clamped * clamped * (3 - 2 * clamped);
@@ -939,16 +872,14 @@
 
   function applyVisualFullscreenProgress(progress) {
     visualFullscreenProgress = Math.max(0, Math.min(1, progress));
-    if (visualFullscreenLayer) {
-      visualFullscreenLayer.style.opacity = String(0.45 + visualFullscreenProgress * 0.55);
-      visualFullscreenLayer.style.setProperty('--soda-plugin-fullscreen-progress', String(visualFullscreenProgress));
-    }
-    if (visualStage) visualStage.style.opacity = String(1 - visualFullscreenProgress);
     const host = visibleLyricsHost();
     if (host) {
       host.classList.toggle('soda-plugin-mineradio-fullscreen-host', visualFullscreenTarget || visualFullscreenProgress > 0);
+      host.style.setProperty('--soda-plugin-fullscreen-scale', String(
+        0.96 + visualFullscreenProgress * 0.04,
+      ));
       host.style.setProperty('--soda-plugin-fullscreen-lyrics-opacity', String(
-        Math.max(0, Math.min(1, (visualFullscreenProgress - 0.18) / 0.58)),
+        0.82 + visualFullscreenProgress * 0.18,
       ));
     }
     syncVisualFullscreenButton();
@@ -968,13 +899,9 @@
     requestWindowFullscreen(false);
     document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
       host.classList.remove('soda-plugin-mineradio-fullscreen-host');
+      host.style.removeProperty('--soda-plugin-fullscreen-scale');
       host.style.removeProperty('--soda-plugin-fullscreen-lyrics-opacity');
     });
-    if (visualFullscreenLayer) visualFullscreenLayer.remove();
-    visualFullscreenLayer = undefined;
-    visualFullscreenCanvas = undefined;
-    visualFullscreenParticles = [];
-    if (visualStage) visualStage.style.opacity = '1';
     if (visualStage) resizeVisualStage();
     syncVisualFullscreenButton();
   }
@@ -990,13 +917,9 @@
     visualFullscreenProgress = 0;
     document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
       host.classList.remove('soda-plugin-mineradio-fullscreen-host');
+      host.style.removeProperty('--soda-plugin-fullscreen-scale');
       host.style.removeProperty('--soda-plugin-fullscreen-lyrics-opacity');
     });
-    if (visualFullscreenLayer) visualFullscreenLayer.remove();
-    visualFullscreenLayer = undefined;
-    visualFullscreenCanvas = undefined;
-    visualFullscreenParticles = [];
-    if (visualStage) visualStage.style.opacity = '1';
     if (visualStage) resizeVisualStage();
     syncVisualFullscreenButton();
   }
@@ -1007,13 +930,6 @@
     if (target && !requestWindowFullscreen(true)) {
       showPluginToast('无法调用汽水窗口全屏接口', false);
       return;
-    }
-    if (target) {
-      ensureVisualFullscreenLayer();
-      captureVisualFullscreenParticles();
-      if (visualStageImageSource) {
-        visualFullscreenLayer.style.setProperty('--soda-plugin-cover-image', `url(${visualStageImageSource})`);
-      }
     }
     visualFullscreenTarget = target;
     visualFullscreenTransitionFrom = visualFullscreenProgress;
@@ -1034,8 +950,7 @@
     if (!visualStageFrame) visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
 
-  function drawVisualFullscreenLayer(now) {
-    if (!visualFullscreenLayer || !visualFullscreenCanvas) return;
+  function updateVisualFullscreenTransition(now) {
     if (visualFullscreenAnimating) {
       const targetProgress = visualFullscreenTarget ? 1 : 0;
       const distance = Math.abs(targetProgress - visualFullscreenTransitionFrom);
@@ -1046,43 +961,6 @@
       applyVisualFullscreenProgress(progress);
       if (elapsed >= 1) finishVisualFullscreenTransition();
     }
-    if (!visualFullscreenLayer || !visualFullscreenCanvas) return;
-    const context = visualFullscreenCanvas.getContext('2d');
-    context.imageSmoothingEnabled = false;
-    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    context.fillStyle = `rgba(0, 0, 0, ${0.02 + visualFullscreenProgress * 0.06})`;
-    context.fillRect(0, 0, window.innerWidth, window.innerHeight);
-    for (const particle of visualFullscreenParticles) {
-      const localProgress = Math.max(0, Math.min(1,
-        (visualFullscreenProgress - particle.delay) / Math.max(0.001, 1 - particle.delay),
-      ));
-      const eased = fullscreenEase(localProgress);
-      const directionalWave = Math.sin(localProgress * Math.PI) * (1 - localProgress) * 38;
-      const x = particle.startX + (particle.targetX - particle.startX) * eased
-        + particle.directionX * directionalWave;
-      const y = particle.startY + (particle.targetY - particle.startY) * eased
-        + particle.directionY * directionalWave * 0.78;
-      const size = particle.baseSize + (particle.targetSize - particle.baseSize) * eased;
-      const alpha = Math.max(0.12, particle.alpha * (0.5 + eased * 0.5));
-      context.globalAlpha = Math.min(1, alpha);
-      if (visualStageImage) {
-        context.drawImage(
-          visualStageImage,
-          particle.sampleX,
-          particle.sampleY,
-          particle.sampleWidth,
-          particle.sampleHeight,
-          x,
-          y,
-          size,
-          size,
-        );
-      } else {
-        context.fillStyle = '#d8d8d8';
-        context.fillRect(x, y, size, size);
-      }
-    }
-    context.globalAlpha = 1;
   }
 
   function resizeVisualStage() {
@@ -1109,7 +987,6 @@
       visualStageCanvasRatio = ratio;
       visualStageCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
     }
-    resizeVisualFullscreenCanvas();
     if (resized && visualStageImage) buildCoverParticles(visualStageImage);
   }
 
@@ -1135,9 +1012,6 @@
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
-    visualFullscreenCanvasWidth = 0;
-    visualFullscreenCanvasHeight = 0;
-    visualFullscreenCanvasRatio = 0;
     if (visualResizeBound) {
       window.removeEventListener('resize', resizeVisualStage);
       visualResizeBound = false;
@@ -1376,7 +1250,7 @@
       }
     }
     context.globalAlpha = 1;
-    drawVisualFullscreenLayer(now);
+    updateVisualFullscreenTransition(now);
     visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
 
@@ -1445,7 +1319,6 @@
           visualStageImage = coverElement;
           buildCoverParticles(coverElement);
           debugLog('visual-cover-dom-reused', { source });
-          if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
         }
       } else if (sourceChanged || !visualStageImage) {
         const image = new Image();
@@ -1453,7 +1326,6 @@
           if (visualStageImageSource !== source) return;
           visualStageImage = image;
           buildCoverParticles(image);
-          if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
         };
         image.onerror = () => {
           if (visualStageImageSource !== source) return;
@@ -1464,7 +1336,6 @@
             visualStageImage = coverElement;
             buildCoverParticles(coverElement);
             debugLog('visual-cover-dom-fallback', { source });
-            if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
             return;
           }
           visualStageImage = undefined;

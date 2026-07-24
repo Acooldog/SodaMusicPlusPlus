@@ -563,8 +563,9 @@
 }
 
 .soda-plugin-visual-fullscreen-button img {
-  width: 100%;
-  height: 100%;
+  width: 18px;
+  height: 18px;
+  display: block;
   object-fit: contain;
 }
 
@@ -823,47 +824,6 @@
   opacity: 0.92;
 }
 
-.soda-plugin-mineradio-fullscreen-layer {
-  position: fixed;
-  z-index: 10012;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: transparent;
-  will-change: opacity;
-  transform: translateZ(0);
-}
-
-.soda-plugin-mineradio-fullscreen-layer::before {
-  position: absolute;
-  z-index: 0;
-  inset: -4%;
-  background-image: var(--soda-plugin-cover-image);
-  background-position: center;
-  background-size: cover;
-  filter: saturate(0.78) blur(22px);
-  opacity: 0.12;
-  transform: scale(1.05);
-  content: '';
-}
-
-.soda-plugin-mineradio-fullscreen-layer::after {
-  position: absolute;
-  z-index: 0;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.06);
-  content: '';
-}
-
-.soda-plugin-mineradio-fullscreen-canvas {
-  position: absolute;
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.98;
-}
-
 .soda-plugin-mineradio-host.soda-plugin-mineradio-fullscreen-host {
   position: fixed !important;
   z-index: 10013 !important;
@@ -877,9 +837,11 @@
   justify-content: center !important;
   overflow: hidden !important;
   background: transparent !important;
-  opacity: var(--soda-plugin-fullscreen-lyrics-opacity, 0) !important;
+  opacity: var(--soda-plugin-fullscreen-lyrics-opacity, 1) !important;
+  transform: scale(var(--soda-plugin-fullscreen-scale, 1));
+  transform-origin: center center;
   pointer-events: none !important;
-  transition: opacity 120ms linear;
+  transition: opacity 260ms ease, transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .soda-plugin-mineradio-fullscreen-host > * {
