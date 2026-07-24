@@ -790,6 +790,10 @@
   z-index: 2;
 }
 
+.soda-plugin-particle-cover-source-hidden {
+  visibility: hidden !important;
+}
+
 .soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
 .soda-plugin-mineradio-host [class*="lyrics"] [class*="active"],
 .soda-plugin-mineradio-host [class*="lyric"].active,

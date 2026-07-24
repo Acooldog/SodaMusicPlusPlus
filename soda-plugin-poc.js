@@ -253,6 +253,8 @@
   let visualStageCanvas;
   let visualStageImage;
   let visualStageImageSource;
+  let visualStageCoverElement;
+  let visualCoveredImage;
   let visualStageFrame;
   let visualStageLastFrame = 0;
   let visualStageParticles = [];
@@ -395,6 +397,31 @@
         const rightRect = right.getBoundingClientRect();
         return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
       })[0];
+  }
+
+  function visibleCoverElement(host) {
+    const candidates = [...document.querySelectorAll('img[src], img[currentSrc]')]
+      .filter(element => {
+        if (!element || element.closest('.bottom-player') || element.closest(`[${visualDrawerMarker}]`)) return false;
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        const ratio = rect.width / Math.max(1, rect.height);
+        return rect.width >= 160
+          && rect.height >= 160
+          && ratio > 0.72
+          && ratio < 1.38
+          && style.display !== 'none'
+          && (style.visibility !== 'hidden' || element === visualCoveredImage);
+      });
+    if (!candidates.length) return undefined;
+    return candidates.sort((left, right) => {
+      const leftRect = left.getBoundingClientRect();
+      const rightRect = right.getBoundingClientRect();
+      const hostRect = host?.getBoundingClientRect();
+      const leftDistance = hostRect ? Math.abs(leftRect.top - hostRect.top) : 0;
+      const rightDistance = hostRect ? Math.abs(rightRect.top - hostRect.top) : 0;
+      return (rightRect.width * rightRect.height - leftRect.width * leftRect.height) || leftDistance - rightDistance;
+    })[0];
   }
 
   function createModePlaceholder() {
@@ -619,6 +646,7 @@
 
   function resizeVisualStage() {
     if (!visualStageCanvas || !visualStage) return;
+    if (visualStageCoverElement?.isConnected) positionVisualStage(visualStageCoverElement);
     const rect = visualStage.getBoundingClientRect();
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     visualStageCanvas.width = Math.max(1, Math.floor(rect.width * ratio));
@@ -636,6 +664,9 @@
     visualStageParticles = [];
     visualStageImage = undefined;
     visualStageImageSource = undefined;
+    if (visualCoveredImage) visualCoveredImage.classList.remove('soda-plugin-particle-cover-source-hidden');
+    visualCoveredImage = undefined;
+    visualStageCoverElement = undefined;
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
@@ -645,53 +676,48 @@
     }
   }
 
+  function positionVisualStage(coverElement) {
+    if (!visualStage || !coverElement) return;
+    const rect = coverElement.getBoundingClientRect();
+    visualStage.style.left = `${Math.round(rect.left)}px`;
+    visualStage.style.top = `${Math.round(rect.top)}px`;
+    visualStage.style.width = `${Math.round(rect.width)}px`;
+    visualStage.style.height = `${Math.round(rect.height)}px`;
+  }
+
   function buildCoverParticles(image) {
     if (!image || !visualStage) {
       visualStageParticles = [];
       return;
     }
-    const width = 48;
-    const height = 48;
-    const sample = document.createElement('canvas');
-    sample.width = width;
-    sample.height = height;
-    const sampleContext = sample.getContext('2d', { willReadFrequently: true });
-    const imageWidth = image.naturalWidth || image.width || width;
-    const imageHeight = image.naturalHeight || image.height || height;
-    const scale = Math.max(width / imageWidth, height / imageHeight);
-    const drawWidth = imageWidth * scale;
-    const drawHeight = imageHeight * scale;
-    try {
-      sampleContext.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
-    } catch (_) {
-      sampleContext.fillStyle = '#d8d8d8';
-      sampleContext.fillRect(0, 0, width, height);
-    }
-    let pixels;
-    try {
-      pixels = sampleContext.getImageData(0, 0, width, height).data;
-    } catch (_) {
-      pixels = null;
-    }
+    const gridX = 64;
+    const gridY = 40;
+    const imageWidth = image.naturalWidth || image.width || 1;
+    const imageHeight = image.naturalHeight || image.height || 1;
     const rect = visualStage.getBoundingClientRect();
+    const imageRatio = imageWidth / imageHeight;
+    const areaWidth = Math.min(rect.width * 0.9, rect.height * imageRatio * 0.9);
+    const areaHeight = areaWidth / imageRatio;
+    const originX = (rect.width - areaWidth) * 0.5;
+    const originY = (rect.height - areaHeight) * 0.5;
     const offsetX = rect.width * (visualSettings.coverX / 100);
     const offsetY = rect.height * (visualSettings.coverY / 100);
-    visualStageParticles = Array.from({ length: 96 }, (_, index) => {
-      const gridX = index % 12;
-      const gridY = Math.floor(index / 12);
-      const pixelIndex = ((Math.min(height - 1, gridY * 5) * width) + Math.min(width - 1, gridX * 4)) * 4;
-      const red = pixels?.[pixelIndex] ?? 216;
-      const green = pixels?.[pixelIndex + 1] ?? 216;
-      const blue = pixels?.[pixelIndex + 2] ?? 216;
+    const stepX = areaWidth / gridX;
+    const stepY = areaHeight / gridY;
+    const pointSize = Math.max(1.2, Math.min(3.2, Math.min(stepX, stepY) * 0.72));
+    visualStageParticles = Array.from({ length: gridX * gridY }, (_, index) => {
+      const particleX = index % gridX;
+      const particleY = Math.floor(index / gridX);
       return {
-        x: ((gridX + 0.5) / 12) * rect.width + offsetX,
-        y: ((gridY + 0.5) / 8) * rect.height + offsetY,
-        vx: ((index % 5) - 2) * 0.055,
-        vy: (((index + 2) % 5) - 2) * 0.04,
-        size: index % 4 === 0 ? 2 : 1,
-        alpha: 0.24 + (index % 7) * 0.045,
+        baseX: originX + (particleX + 0.5) * stepX + offsetX,
+        baseY: originY + (particleY + 0.5) * stepY + offsetY,
+        sampleX: (particleX + 0.5) / gridX * imageWidth,
+        sampleY: (particleY + 0.5) / gridY * imageHeight,
+        sampleWidth: Math.max(1, imageWidth / gridX),
+        sampleHeight: Math.max(1, imageHeight / gridY),
+        size: pointSize * (0.76 + (index % 5) * 0.06),
+        alpha: 0.4 + (index % 7) * 0.04,
         phase: index * 0.63,
-        color: `rgb(${red}, ${green}, ${blue})`,
       };
     });
   }
@@ -706,37 +732,63 @@
     }
     visualStageLastFrame = now;
     const context = visualStageCanvas.getContext('2d');
+    context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, rect.width, rect.height);
     for (const particle of visualStageParticles) {
-      particle.x += particle.vx;
-      particle.y += particle.vy;
-      if (particle.x < -10 || particle.x > rect.width + 10) particle.vx *= -1;
-      if (particle.y < -10 || particle.y > rect.height + 10) particle.vy *= -1;
-      const pulse = 0.5 + Math.sin(now * 0.0012 + particle.phase) * 0.25;
-      context.fillStyle = particle.color.replace('rgb(', 'rgba(').replace(')', `, ${Math.max(0.08, particle.alpha * pulse)})`);
-      context.fillRect(particle.x, particle.y, particle.size, particle.size);
+      const driftX = Math.sin(now * 0.0011 + particle.phase) * 1.8;
+      const driftY = Math.cos(now * 0.0013 + particle.phase) * 1.4;
+      const x = particle.baseX + driftX;
+      const y = particle.baseY + driftY;
+      const pulse = 0.78 + Math.sin(now * 0.0012 + particle.phase) * 0.18;
+      context.globalAlpha = Math.max(0.12, particle.alpha * pulse);
+      if (visualStageImage) {
+        context.drawImage(
+          visualStageImage,
+          particle.sampleX,
+          particle.sampleY,
+          particle.sampleWidth,
+          particle.sampleHeight,
+          x,
+          y,
+          particle.size,
+          particle.size,
+        );
+      } else {
+        context.fillStyle = '#d8d8d8';
+        context.fillRect(x, y, particle.size, particle.size);
+      }
     }
+    context.globalAlpha = 1;
     visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
 
-  function startVisualStage(host) {
-    if (!host) return;
-    if (!visualStage || visualStage.parentElement !== host) {
+  function startVisualStage(coverElement) {
+    if (!coverElement) return;
+    if (!visualStage || visualStageCoverElement !== coverElement) {
       stopVisualStage();
       visualStage = document.createElement('div');
       visualStage.className = 'soda-plugin-mineradio-stage';
       visualStage.setAttribute(visualStageMarker, '');
+      visualStage.style.position = 'fixed';
       visualStageCanvas = document.createElement('canvas');
       visualStageCanvas.className = 'soda-plugin-mineradio-canvas';
       visualStage.appendChild(visualStageCanvas);
-      host.appendChild(visualStage);
+      document.body.appendChild(visualStage);
+      visualStageCoverElement = coverElement;
+      visualCoveredImage = coverElement;
+      visualCoveredImage.classList.add('soda-plugin-particle-cover-source-hidden');
+      positionVisualStage(coverElement);
       resizeVisualStage();
       if (!visualResizeBound) {
         window.addEventListener('resize', resizeVisualStage);
         visualResizeBound = true;
       }
     }
-    const source = lastPlayable ? coverUrl(lastPlayable) : '';
+    positionVisualStage(coverElement);
+    const source = coverElement.currentSrc
+      || coverElement.src
+      || (lastPlayable ? coverUrl(lastPlayable) : '')
+      || '';
     if (source && source !== visualStageImageSource) {
       visualStageImageSource = source;
       visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
@@ -759,19 +811,20 @@
       visualStage.style.removeProperty('--soda-plugin-cover-image');
       buildCoverParticles(undefined);
     }
-    applyVisualSettings(host);
+    applyVisualSettings(visibleLyricsHost());
     if (!visualStageFrame) visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
 
   function syncVisualStage() {
     const host = visibleLyricsHost();
-    if (!host || !visualMode) {
+    const coverElement = visibleCoverElement(host);
+    if (!host || !coverElement || !visualMode) {
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
       return;
     }
     host.classList.add('soda-plugin-mineradio-host');
-    startVisualStage(host);
+    startVisualStage(coverElement);
     if (visualDrawer) {
       const rect = host.getBoundingClientRect();
       visualDrawer.trigger.style.top = `${Math.max(80, Math.min(window.innerHeight - 160, rect.top + rect.height * 0.5 - 46))}px`;
