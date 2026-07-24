@@ -243,6 +243,7 @@
   let lastMenuDebugKey;
   let bridgeStatus = 'checking';
   let bridgeStatusTimer;
+  let devToolsAutoOpenRequested = false;
   let downloadEvents;
   let downloadEventsRetryTimer;
   let downloadPage;
@@ -260,12 +261,12 @@
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
-  let visualHiddenCoverNodes = [];
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
   let visualStageLastFrame = 0;
   let visualStageParticles = [];
+  let visualParticleBuildSignature;
   let visualAudioContext;
   let visualAudioSource;
   let visualAudioAnalyser;
@@ -482,44 +483,10 @@
     return isNearCoverSize ? candidate : image;
   }
 
-  function hideVisualCoverNodes(host, image, container) {
-    if (!image) return;
-    const imageRect = image.getBoundingClientRect();
-    const nodes = new Set();
-    let current = image;
-    while (current && current !== host && current !== document.body) {
-      const rect = current.getBoundingClientRect();
-      const className = `${current.getAttribute('class') || ''} ${current.tagName || ''}`;
-      const looksLikeCover = /cover|album|image|poster|artwork|avatar|pic/i.test(className);
-      const isNearCoverSize = current === image
-        || current === container
-        || (imageRect.width > 0
-          && imageRect.height > 0
-          && rect.width >= imageRect.width * 0.72
-          && rect.width <= imageRect.width * 2.6
-          && rect.height >= imageRect.height * 0.72
-          && rect.height <= imageRect.height * 2.6);
-      const isBoundedCoverNode = looksLikeCover
-        && imageRect.width > 0
-        && imageRect.height > 0
-        && rect.width <= imageRect.width * 3
-        && rect.height <= imageRect.height * 3;
-      if (isNearCoverSize || isBoundedCoverNode) nodes.add(current);
-      if (current !== image && rect.width > imageRect.width * 3 && rect.height > imageRect.height * 3) break;
-      current = current.parentElement;
-    }
-    visualHiddenCoverNodes.forEach(node => {
-      if (!nodes.has(node)) node.classList.remove('soda-plugin-particle-cover-source-hidden');
+  function restoreLegacyVisualCoverNodes() {
+    document.querySelectorAll('.soda-plugin-particle-cover-source-hidden').forEach(node => {
+      node.classList.remove('soda-plugin-particle-cover-source-hidden');
     });
-    nodes.forEach(node => node.classList.add('soda-plugin-particle-cover-source-hidden'));
-    visualHiddenCoverNodes = [...nodes];
-  }
-
-  function restoreVisualCoverNodes() {
-    visualHiddenCoverNodes.forEach(node => {
-      if (node?.classList) node.classList.remove('soda-plugin-particle-cover-source-hidden');
-    });
-    visualHiddenCoverNodes = [];
   }
 
   function createModePlaceholder() {
@@ -840,6 +807,30 @@
     }
   }
 
+  function requestWindowDevTools() {
+    if (devToolsAutoOpenRequested) return false;
+    const transport = window.transportPort;
+    if (!transport || typeof transport.sendTransport !== 'function') return false;
+    const requestId = `qishui-window-devtools-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      transport.sendTransport({
+        type: 'method.invoke',
+        fromWorkerId: 'rendererMain',
+        toServiceId: 'window',
+        methodName: 'openDevTools',
+        requestId,
+        arguments: ['main'],
+        callbacks: {},
+      });
+      devToolsAutoOpenRequested = true;
+      debugLog('window-devtools-request', { requestId });
+      return true;
+    } catch (error) {
+      debugLog('window-devtools-error', { message: String(error?.message || error) });
+      return false;
+    }
+  }
+
   function resizeVisualFullscreenCanvas() {
     if (!visualFullscreenCanvas) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -1060,10 +1051,11 @@
     visualStageFrame = undefined;
     visualStageLastFrame = 0;
     visualStageParticles = [];
+    visualParticleBuildSignature = undefined;
     visualStageImage = undefined;
     visualStageImageSource = undefined;
-    restoreVisualCoverNodes();
     visualStageMissingSince = undefined;
+    restoreLegacyVisualCoverNodes();
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
     visualCoverContainer = undefined;
@@ -1090,7 +1082,15 @@
 
   function buildCoverParticles(image) {
     if (!image || !visualStage) {
+      const hadParticles = visualStageParticles.length > 0;
       visualStageParticles = [];
+      if (hadParticles || visualParticleBuildSignature !== 'empty') {
+        debugLog('visual-cover-particles-empty', {
+          hasImage: Boolean(image),
+          hasStage: Boolean(visualStage),
+        });
+        visualParticleBuildSignature = 'empty';
+      }
       return;
     }
     const imageWidth = image.naturalWidth || image.width || 1;
@@ -1141,6 +1141,20 @@
         phase: index * 0.63,
       };
     });
+    const buildSignature = [
+      image.src || visualStageImageSource || '',
+      visualStageParticles.length,
+      Math.round(rect.width),
+      Math.round(rect.height),
+    ].join(':');
+    if (visualParticleBuildSignature !== buildSignature) {
+      debugLog('visual-cover-particles-built', {
+        count: visualStageParticles.length,
+        stageWidth: rect.width,
+        stageHeight: rect.height,
+      });
+      visualParticleBuildSignature = buildSignature;
+    }
   }
 
   function findPlayingAudio() {
@@ -1281,6 +1295,9 @@
   function startVisualStage(coverElement) {
     if (!coverElement) return;
     const coverContainer = coverContainerForElement(coverElement);
+    restoreLegacyVisualCoverNodes();
+    coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
+    coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
     const sourceRect = coverContainer.getBoundingClientRect();
     if (!visualStage) {
       visualStage = document.createElement('div');
@@ -1293,7 +1310,6 @@
       document.body.appendChild(visualStage);
     }
     if (visualStageCoverElement !== coverContainer) {
-      restoreVisualCoverNodes();
       visualStageCoverElement = coverContainer;
       visualCoveredImage = coverElement;
       visualCoverContainer = coverContainer;
@@ -1314,7 +1330,6 @@
     }
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
-    hideVisualCoverNodes(visibleLyricsHost(), coverElement, coverContainer);
     resizeVisualStage();
     const source = coverElement.currentSrc
       || coverElement.src
@@ -2852,6 +2867,7 @@
   }
 
   function mountPlugin() {
+    requestWindowDevTools();
     mountDownloadSidebar();
     const ui = getSettingsUi();
     if (!ui) return;

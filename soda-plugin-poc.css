@@ -789,6 +789,7 @@
   z-index: 10010 !important;
   inset: auto;
   overflow: hidden;
+  background: transparent;
   pointer-events: none;
 }
 
@@ -799,8 +800,8 @@
   background-image: var(--soda-plugin-cover-image);
   background-position: center;
   background-size: cover;
-  filter: saturate(0.72) blur(16px);
-  opacity: 0.2;
+  filter: saturate(0.86) blur(16px);
+  opacity: 0.22;
   transform: scale(1.06);
   content: '';
 }
@@ -809,7 +810,7 @@
   position: absolute;
   z-index: 0;
   inset: 0;
-  background: rgba(0, 0, 0, 0.32);
+  background: rgba(0, 0, 0, 0.1);
   content: '';
 }
 

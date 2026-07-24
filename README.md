@@ -46,6 +46,15 @@ The desktop shortcut must target `qishui-shortcut-launcher.vbs` through
 `wscript.exe`; launching the client executable directly will not start the
 bridge. Node.js is required at `C:\Program Files\nodejs\node.exe`.
 
+## Renderer debugging
+
+`qishui-shortcut-launcher.vbs` starts the client with Soda Music's
+`--dangerously-enable-top-secret-devtool` switch and the plugin requests the
+detached DevTools window once during startup. If it does not appear, open
+`View` and choose `DevTools` to inspect the renderer and plugin logs. Do not
+launch the client executable directly, because that skips the bridge setup and
+the debugging switch.
+
 The plugin settings page also exposes a bridge status row. Clicking it starts
 `qishui-start-bridge.vbs` through the client external-URL service when the
 bridge is not running, then checks the loopback health endpoint.
