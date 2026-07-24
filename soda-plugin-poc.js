@@ -262,6 +262,7 @@
   let visualCoverContainer;
   let visualHiddenCoverNodes = [];
   let visualCoverSourceRect;
+  let visualStageMissingSince;
   let visualStageFrame;
   let visualStageLastFrame = 0;
   let visualStageParticles = [];
@@ -284,6 +285,7 @@
   let visualFullscreenTransitionStartedAt = 0;
   let visualFullscreenFinishTimer;
   const visualFullscreenTransitionDuration = 1100;
+  const visualStageRerenderGraceMs = 3500;
   const visualRhythmPoints = [
     { seed: 0.17, speed: 0.82, radius: 0.13 },
     { seed: 1.31, speed: -0.67, radius: 0.16 },
@@ -928,6 +930,7 @@
     visualFullscreenCanvas = undefined;
     visualFullscreenParticles = [];
     if (visualStage) visualStage.style.opacity = '1';
+    if (visualStage) resizeVisualStage();
     syncVisualFullscreenButton();
   }
 
@@ -949,6 +952,7 @@
     visualFullscreenCanvas = undefined;
     visualFullscreenParticles = [];
     if (visualStage) visualStage.style.opacity = '1';
+    if (visualStage) resizeVisualStage();
     syncVisualFullscreenButton();
   }
 
@@ -1059,6 +1063,7 @@
     visualStageImage = undefined;
     visualStageImageSource = undefined;
     restoreVisualCoverNodes();
+    visualStageMissingSince = undefined;
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
     visualCoverContainer = undefined;
@@ -1276,9 +1281,8 @@
   function startVisualStage(coverElement) {
     if (!coverElement) return;
     const coverContainer = coverContainerForElement(coverElement);
-    if (!visualStage || visualStageCoverElement !== coverContainer) {
-      const sourceRect = coverContainer.getBoundingClientRect();
-      stopVisualStage();
+    const sourceRect = coverContainer.getBoundingClientRect();
+    if (!visualStage) {
       visualStage = document.createElement('div');
       visualStage.className = 'soda-plugin-mineradio-stage';
       visualStage.setAttribute(visualStageMarker, '');
@@ -1287,6 +1291,9 @@
       visualStageCanvas.className = 'soda-plugin-mineradio-canvas';
       visualStage.appendChild(visualStageCanvas);
       document.body.appendChild(visualStage);
+    }
+    if (visualStageCoverElement !== coverContainer) {
+      restoreVisualCoverNodes();
       visualStageCoverElement = coverContainer;
       visualCoveredImage = coverElement;
       visualCoverContainer = coverContainer;
@@ -1300,15 +1307,15 @@
       };
       positionVisualStage(coverContainer);
       resizeVisualStage();
-      if (!visualResizeBound) {
-        window.addEventListener('resize', resizeVisualStage);
-        visualResizeBound = true;
-      }
+    }
+    if (!visualResizeBound) {
+      window.addEventListener('resize', resizeVisualStage);
+      visualResizeBound = true;
     }
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
     hideVisualCoverNodes(visibleLyricsHost(), coverElement, coverContainer);
-    positionVisualStage(coverContainer);
+    resizeVisualStage();
     const source = coverElement.currentSrc
       || coverElement.src
       || (lastPlayable ? coverUrl(lastPlayable) : '')
@@ -1368,24 +1375,31 @@
   function syncVisualStage() {
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
-    if (!host || visualMode !== visualModeKey) {
+    if (visualMode !== visualModeKey) {
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
       return;
     }
-    if (!coverElement) {
-      const canKeepExistingStage = visualStage
-        && visualStageCoverElement?.isConnected
-        && visualCoveredImage?.isConnected;
+    if (!host || !coverElement) {
+      const now = performance.now();
+      if (visualStage?.isConnected && visualStageMissingSince === undefined) {
+        visualStageMissingSince = now;
+      }
+      const canKeepExistingStage = visualStage?.isConnected
+        && visualStageMissingSince !== undefined
+        && now - visualStageMissingSince < visualStageRerenderGraceMs;
       if (canKeepExistingStage) {
-        host.classList.add('soda-plugin-mineradio-host');
-        applyVisualSettings(host);
+        if (host) {
+          host.classList.add('soda-plugin-mineradio-host');
+          applyVisualSettings(host);
+        }
         return;
       }
       stopVisualStage();
-      host.classList.remove('soda-plugin-mineradio-host');
+      if (host) host.classList.remove('soda-plugin-mineradio-host');
       return;
     }
+    visualStageMissingSince = undefined;
     host.classList.add('soda-plugin-mineradio-host');
     startVisualStage(coverElement);
     if (visualDrawer) {
