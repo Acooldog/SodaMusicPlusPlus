@@ -489,9 +489,9 @@
     return isNearCoverSize ? candidate : image;
   }
 
-  function restoreLegacyVisualCoverNodes() {
+  function restoreLegacyVisualCoverNodes(exceptNode) {
     document.querySelectorAll('.soda-plugin-particle-cover-source-hidden').forEach(node => {
-      node.classList.remove('soda-plugin-particle-cover-source-hidden');
+      if (node !== exceptNode) node.classList.remove('soda-plugin-particle-cover-source-hidden');
     });
   }
 
@@ -1135,6 +1135,7 @@
     if (!image || !visualStage) {
       const hadParticles = visualStageParticles.length > 0;
       visualStageParticles = [];
+      visualCoveredImage?.classList.remove('soda-plugin-particle-cover-source-hidden');
       if (hadParticles || visualParticleBuildSignature !== 'empty') {
         debugLog('visual-cover-particles-empty', {
           hasImage: Boolean(image),
@@ -1206,6 +1207,7 @@
       });
       visualParticleBuildSignature = buildSignature;
     }
+    visualCoveredImage?.classList.add('soda-plugin-particle-cover-source-hidden');
   }
 
   function findPlayingAudio() {
@@ -1346,9 +1348,12 @@
   function startVisualStage(coverElement) {
     if (!coverElement) return;
     const coverContainer = coverContainerForElement(coverElement);
-    restoreLegacyVisualCoverNodes();
-    coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
-    coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
+    const coverChanged = visualCoveredImage !== coverElement;
+    restoreLegacyVisualCoverNodes(coverElement);
+    if (coverChanged) coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
+    if (coverContainer !== coverElement) {
+      coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
+    }
     const sourceRect = coverElement.getBoundingClientRect();
     if (!visualStage) {
       visualStage = document.createElement('div');
@@ -1390,6 +1395,7 @@
     if (source) {
       const sourceChanged = source !== visualStageImageSource;
       if (sourceChanged) {
+        coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
         visualStageImageSource = source;
         visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
       }
