@@ -80,3 +80,23 @@ extent permitted by law. The authors are not responsible for data loss,
 client damage, account actions, copyright claims, or other consequences
 arising from its use. Back up local data and verify the result before relying
 on it.
+
+## Architecture
+
+The project uses a three-layer architecture:
+
+- Presentation: Soda settings, the lyrics-mode drawer, the download list, and native-looking notifications.
+- Application: download use cases, cache-restore orchestration, progress state transitions, and error feedback.
+- Infrastructure: loopback HTTP/SSE, Soda transport calls, persistence, child processes, and FFmpeg adapters.
+
+`qishui-local-bridge.js` is now only the composition root. Its implementations
+are under `src/bridge/`. The plugin keeps a single browser-loadable entry point,
+but its download path is organized into domain records, application services,
+infrastructure gateways, and presentation controllers so no new bundler is
+required at runtime.
+
+The lightweight Mineradio visual mode is an independent implementation that
+only takes interaction and presentation direction from the public Mineradio
+project. This repository does not copy its code and does not add Mineradio as a
+runtime dependency. The particle layer caps its draw count and frame rate, and
+automatically falls back to Soda's native lyrics view when the host is absent.

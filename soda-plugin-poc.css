@@ -497,6 +497,317 @@
   color: #fff;
 }
 
+/* Lightweight lyrics mode drawer and stage. The surface reuses native menu/item conventions. */
+.soda-plugin-visual-trigger {
+  position: fixed;
+  right: 0;
+  z-index: 10020;
+  width: 34px;
+  height: 92px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-right: 0;
+  border-radius: 46px 0 0 46px;
+  background: #626262;
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  transition: background-color 0.18s ease, width 0.18s ease;
+}
+
+.soda-plugin-visual-trigger:hover,
+.soda-plugin-visual-trigger:focus-visible {
+  width: 42px;
+  background: #767676;
+  outline: none;
+}
+
+.soda-plugin-visual-trigger img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+
+.soda-plugin-visual-drawer {
+  position: fixed;
+  right: 16px;
+  z-index: 10019;
+  width: min(356px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: #0c0c0c;
+  color: #f2f2f2;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transform: translateX(14px) scale(0.98);
+  transform-origin: right center;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.soda-plugin-visual-drawer.is-open {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+.soda-plugin-visual-drawer-title {
+  margin: 0 0 12px;
+  color: #f4f4f4;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.soda-plugin-visual-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.soda-plugin-visual-mode-card {
+  position: relative;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: #181818;
+  color: #e7e7e7;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.soda-plugin-visual-mode-card.settings-open {
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.16);
+}
+
+.soda-plugin-visual-mode-card:hover,
+.soda-plugin-visual-mode-card:focus-visible {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #292929;
+  outline: none;
+}
+
+.soda-plugin-visual-mode-card.active {
+  border-color: rgba(255, 255, 255, 0.52);
+  background: #303030;
+}
+
+.soda-plugin-visual-mode-image {
+  width: 100%;
+  aspect-ratio: 160 / 96;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #151515;
+}
+
+.soda-plugin-mode-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.soda-plugin-visual-mode-card > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #e7e7e7;
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soda-plugin-visual-mode-settings {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.64);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.16s ease, background-color 0.16s ease;
+}
+
+.soda-plugin-visual-mode-card:hover .soda-plugin-visual-mode-settings,
+.soda-plugin-visual-mode-card:focus-within .soda-plugin-visual-mode-settings,
+.soda-plugin-visual-mode-card.settings-open .soda-plugin-visual-mode-settings {
+  opacity: 1;
+}
+
+.soda-plugin-visual-mode-settings:hover,
+.soda-plugin-visual-mode-settings:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+}
+
+.soda-plugin-visual-mode-settings img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.soda-plugin-visual-settings-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.soda-plugin-visual-settings-title,
+.soda-plugin-visual-settings-group-title {
+  color: #f2f2f2;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.soda-plugin-visual-settings-group-title {
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.soda-plugin-visual-setting-row {
+  min-width: 0;
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+}
+
+.soda-plugin-visual-setting-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soda-plugin-visual-setting-row input[type="range"],
+.soda-plugin-visual-setting-row select {
+  width: 100%;
+  min-width: 0;
+}
+
+.soda-plugin-visual-setting-row select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #222;
+  color: #f2f2f2;
+}
+
+.soda-plugin-visual-setting-row input[type="color"] {
+  width: 34px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #222;
+}
+
+.soda-plugin-visual-settings-done {
+  width: 100%;
+  height: 34px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #f2f2f2;
+  color: #151515;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.soda-plugin-visual-settings-done:hover,
+.soda-plugin-visual-settings-done:focus-visible {
+  background: #fff;
+  outline: none;
+}
+
+.soda-plugin-mineradio-host {
+  position: relative !important;
+  isolation: isolate;
+}
+
+.soda-plugin-mineradio-stage {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.soda-plugin-mineradio-stage::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-image: var(--soda-plugin-cover-image);
+  background-position: center;
+  background-size: cover;
+  filter: saturate(0.72) blur(16px);
+  opacity: 0.2;
+  transform: scale(1.06);
+  content: '';
+}
+
+.soda-plugin-mineradio-stage::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.56);
+  content: '';
+}
+
+.soda-plugin-mineradio-canvas {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.76;
+}
+
+.soda-plugin-mineradio-host > *:not([data-soda-plugin-mineradio-stage]) {
+  position: relative;
+  z-index: 2;
+}
+
+.soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
+.soda-plugin-mineradio-host [class*="lyrics"] [class*="active"],
+.soda-plugin-mineradio-host [class*="lyric"].active,
+.soda-plugin-mineradio-host [class*="lyrics"].active {
+  color: var(--soda-plugin-lyrics-color, #fff) !important;
+  font-family: var(--soda-plugin-lyrics-font, MiSans, sans-serif) !important;
+  font-size: var(--soda-plugin-lyrics-size, 30px) !important;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.34);
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}
+
+@media (max-width: 640px) {
+  .soda-plugin-visual-drawer {
+    right: 8px;
+    width: min(320px, calc(100vw - 16px));
+  }
+}
+
 @keyframes soda-plugin-context-menu-enter {
   from {
     opacity: 0;

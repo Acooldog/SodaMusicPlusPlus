@@ -1,5 +1,5 @@
 (() => {
-  const version = '9';
+  const version = '10';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -12,6 +12,7 @@
   const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
   const downloadIconUrl = 'app://resources/soda-plugin-download.png';
   const downloadListIconUrl = 'app://resources/soda-plugin-list.png';
+  const visualDrawerIconUrl = 'app://resources/soda-plugin-left-arrow.png';
   const localBridgeUrl = 'http://127.0.0.1:18765';
   const downloadEventsUrl = `${localBridgeUrl}/events`;
   const localBridgeLauncherUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
@@ -32,9 +33,203 @@
     adapt_lower: '\u81ea\u9002\u5e94\uff08\u4f4e\uff09',
     adapt_lowest: '\u81ea\u9002\u5e94\uff08\u6700\u4f4e\uff09',
   };
+  const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
+  const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
+  const visualModeKey = 'mineradio-lite';
+  const visualDrawerMarker = 'data-soda-plugin-visual-drawer';
+  const visualTriggerMarker = 'data-soda-plugin-visual-trigger';
+  const visualStageMarker = 'data-soda-plugin-mineradio-stage';
+  const visualSettingsIconUrl = 'app://resources/soda-plugin-settings.png';
 
-  const state = loadState();
-  let downloads = loadDownloads();
+  // Domain layer: the download record is independent of DOM, bridge protocol and storage.
+  function createDownloadRecord(input) {
+    return {
+      ...input,
+      jobId: String(input.jobId || ''),
+      title: String(input.title || '\u672a\u77e5\u6b4c\u66f2'),
+      artist: String(input.artist || ''),
+      album: String(input.album || ''),
+      cover: input.cover || null,
+      quality: String(input.quality || ''),
+      status: input.status || 'downloading',
+      progress: Number.isFinite(Number(input.progress)) ? Number(input.progress) : 0,
+      phase: String(input.phase || '\u6b63\u5728\u4e0b\u8f7d'),
+      createdAt: Number(input.createdAt) || Date.now(),
+    };
+  }
+
+  // Infrastructure layer: persistence and transport are injected into the application service.
+  function createSettingsStore(storage, key, defaults) {
+    const read = () => {
+      try {
+        const stored = JSON.parse(storage.getItem(key) || '{}');
+        if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return { ...defaults };
+        const storedQuality = stored.quality === 'hi_res' ? 'highest' : stored.quality;
+        return {
+          enabled: stored.enabled === true,
+          quality: typeof storedQuality === 'string' && qualityLabels[storedQuality]
+            ? storedQuality
+            : defaults.quality,
+          directory: typeof stored.directory === 'string'
+            && stored.directory.trim().length <= 32768
+            && stored.directory.trim()
+            ? stored.directory.trim()
+            : defaults.directory,
+        };
+      } catch (_) {
+        return { ...defaults };
+      }
+    };
+    const write = value => {
+      try {
+        storage.setItem(key, JSON.stringify({
+          enabled: Boolean(value.enabled),
+          quality: value.quality,
+          directory: value.directory,
+        }));
+      } catch (_) {}
+    };
+    return { read, write };
+  }
+
+  function createDownloadRepository(storage, key) {
+    let records = [];
+    try {
+      const stored = JSON.parse(storage.getItem(key) || '[]');
+      if (Array.isArray(stored)) {
+        records = stored
+          .filter(item => item && typeof item.jobId === 'string')
+          .slice(0, 100)
+          .map(createDownloadRecord);
+      }
+    } catch (_) {}
+    return {
+      list: () => records,
+      replace(next) {
+        records = Array.isArray(next) ? next.slice(0, 100) : [];
+        try { storage.setItem(key, JSON.stringify(records)); } catch (_) {}
+      },
+    };
+  }
+
+  function createBridgeClient(request) {
+    return {
+      restore(input) {
+        return request('restore', input);
+      },
+    };
+  }
+
+  function createNativeCacheGateway(prepare) {
+    return { prepare };
+  }
+
+  // Application layer: this is the only place that coordinates a download use case.
+  function createDownloadApplicationService(deps) {
+    return {
+      async start(playable, row) {
+        if (!playable) return;
+        if (deps.state.downloading) {
+          deps.log('download-skipped-busy', { playable: deps.summarize(playable) });
+          deps.notify('\u4e0a\u4e00\u4e2a\u4e0b\u8f7d\u4ecd\u5728\u8fdb\u884c');
+          return;
+        }
+        deps.state.downloading = true;
+        const jobId = deps.makeJobId();
+        const title = deps.cleanText(playable.name) || '\u672a\u77e5\u6b4c\u66f2';
+        const artist = deps.cleanText((playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '));
+        const album = deps.cleanText(playable.album?.name || '');
+        const availableQualities = Array.isArray(playable.bit_rates)
+          ? deps.qualityOptions(playable).map(option => option.key)
+          : [];
+        const selectedQuality = deps.state.quality === 'hi_res' ? 'highest' : deps.state.quality;
+        if (availableQualities.length && !availableQualities.includes(selectedQuality)) {
+          deps.log('download-quality-unavailable', {
+            title,
+            selected: selectedQuality,
+            available: availableQualities,
+          });
+          deps.state.downloading = false;
+          deps.notify(`\u5f53\u524d\u6b4c\u66f2\u4e0d\u652f\u6301${qualityLabels[selectedQuality] || selectedQuality}`);
+          return;
+        }
+        const record = createDownloadRecord({
+          jobId,
+          title,
+          artist,
+          album,
+          cover: playable.cover_url || null,
+          quality: deps.state.quality,
+          status: 'downloading',
+          progress: 0,
+          phase: '\u6b63\u5728\u4e0b\u8f7d',
+        });
+        deps.setRecords([record, ...deps.records()].slice(0, 100));
+        deps.render();
+        deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
+        try {
+          await deps.cache.prepare(playable, row);
+          deps.log('restore-start', {
+            jobId,
+            trackId: playable.id,
+            quality: deps.state.quality,
+            outputDir: deps.state.directory,
+          });
+          const result = await deps.bridge.restore({
+            jobId,
+            trackId: playable.id,
+            quality: deps.state.quality,
+            outputDir: deps.state.directory,
+            title,
+            artist,
+            album,
+          });
+          deps.log('restore-finished', {
+            jobId,
+            trackId: playable.id,
+            chunkId: result.chunkId || '',
+            quality: deps.state.quality,
+            output: result.output || '',
+          });
+          deps.update(jobId, {
+            status: 'completed',
+            progress: 100,
+            phase: '\u4e0b\u8f7d\u5b8c\u6210',
+            chunkId: result.chunkId || '',
+            output: result.output || '',
+            validated: result.validated === true,
+          });
+          deps.notify(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
+        } catch (error) {
+          deps.update(jobId, {
+            status: 'failed',
+            progress: 100,
+            phase: '\u4e0b\u8f7d\u5931\u8d25',
+            error: error?.message || String(error),
+          });
+          deps.log('download-error', {
+            jobId,
+            message: error?.message || String(error),
+            playable: deps.summarize(playable),
+            quality: deps.state.quality,
+          });
+          deps.notify(`\u4e0b\u8f7d\u5931\u8d25\uff1a${error?.message || String(error)}`);
+        } finally {
+          deps.state.downloading = false;
+        }
+      },
+    };
+  }
+
+  const settingsStore = createSettingsStore(window.localStorage, storageKey, {
+    enabled: false,
+    quality: 'highest',
+    directory: 'C:/QiShuiDownload',
+  });
+  const downloadRepository = createDownloadRepository(window.localStorage, downloadsStorageKey);
+  const state = settingsStore.read();
+  let downloads = downloadRepository.list();
+  let downloadApplication;
   let lastPlayable;
   let lastRow;
   let lastMoreButton;
@@ -50,6 +245,18 @@
   let downloadTab = 'downloading';
   let downloadSidebar;
   let downloadContextMenu;
+  let visualDrawer;
+  let visualMode = loadVisualMode();
+  let visualSettings = loadVisualSettings();
+  let visualSettingsOpen = false;
+  let visualStage;
+  let visualStageCanvas;
+  let visualStageImage;
+  let visualStageImageSource;
+  let visualStageFrame;
+  let visualStageLastFrame = 0;
+  let visualStageParticles = [];
+  let visualResizeBound = false;
   const ignoredDownloadJobs = new Set();
 
   function debugLog(event, detail = {}) {
@@ -64,42 +271,15 @@
   }
 
   function loadState() {
-    const defaults = { enabled: false, quality: 'highest', directory: 'C:/QiShuiDownload' };
-    try {
-      const stored = JSON.parse(localStorage.getItem(storageKey) || '{}');
-      if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return defaults;
-      const storedQuality = stored.quality === 'hi_res' ? 'highest' : stored.quality;
-      const quality = typeof storedQuality === 'string' && qualityLabels[storedQuality]
-        ? storedQuality
-        : defaults.quality;
-      const directory = typeof stored.directory === 'string' && stored.directory.trim().length <= 32768
-        && stored.directory.trim()
-        ? stored.directory.trim()
-        : defaults.directory;
-      return {
-        enabled: stored.enabled === true,
-        quality,
-        directory,
-      };
-    } catch (_) {
-      return defaults;
-    }
+    return settingsStore.read();
   }
 
   function loadDownloads() {
-    try {
-      const stored = JSON.parse(localStorage.getItem(downloadsStorageKey) || '[]');
-      if (!Array.isArray(stored)) return [];
-      return stored.filter(item => item && typeof item.jobId === 'string').slice(0, 100);
-    } catch (_) {
-      return [];
-    }
+    return downloadRepository.list();
   }
 
   function saveDownloads() {
-    try {
-      localStorage.setItem(downloadsStorageKey, JSON.stringify(downloads.slice(0, 100)));
-    } catch (_) {}
+    downloadRepository.replace(downloads);
   }
 
   function makeJobId() {
@@ -107,15 +287,511 @@
   }
 
   function saveState() {
-    localStorage.setItem(storageKey, JSON.stringify({
-      enabled: Boolean(state.enabled),
-      quality: state.quality,
-      directory: state.directory,
-    }));
+    settingsStore.write(state);
   }
 
   function delay(milliseconds) {
     return new Promise(resolve => window.setTimeout(resolve, milliseconds));
+  }
+
+  function loadVisualMode() {
+    try {
+      return localStorage.getItem(visualModeStorageKey) === visualModeKey ? visualModeKey : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function saveVisualMode() {
+    try {
+      if (visualMode) localStorage.setItem(visualModeStorageKey, visualMode);
+      else localStorage.removeItem(visualModeStorageKey);
+    } catch (_) {}
+  }
+
+  function loadVisualSettings() {
+    const defaults = {
+      coverX: 0,
+      coverY: 0,
+      lyricFont: 'MiSans, -apple-system, BlinkMacSystemFont, sans-serif',
+      lyricColor: '#ffffff',
+      lyricSize: 30,
+    };
+    try {
+      const stored = JSON.parse(localStorage.getItem(visualSettingsStorageKey) || '{}');
+      return {
+        coverX: Number.isFinite(Number(stored.coverX)) ? Math.max(-50, Math.min(50, Number(stored.coverX))) : defaults.coverX,
+        coverY: Number.isFinite(Number(stored.coverY)) ? Math.max(-50, Math.min(50, Number(stored.coverY))) : defaults.coverY,
+        lyricFont: typeof stored.lyricFont === 'string' && stored.lyricFont ? stored.lyricFont : defaults.lyricFont,
+        lyricColor: /^#[0-9a-f]{6}$/i.test(stored.lyricColor || '') ? stored.lyricColor : defaults.lyricColor,
+        lyricSize: Number.isFinite(Number(stored.lyricSize)) ? Math.max(16, Math.min(64, Number(stored.lyricSize))) : defaults.lyricSize,
+      };
+    } catch (_) {
+      return defaults;
+    }
+  }
+
+  function saveVisualSettings() {
+    try { localStorage.setItem(visualSettingsStorageKey, JSON.stringify(visualSettings)); } catch (_) {}
+  }
+
+  function applyVisualSettings(host) {
+    if (!host) return;
+    host.style.setProperty('--soda-plugin-lyrics-color', visualSettings.lyricColor);
+    host.style.setProperty('--soda-plugin-lyrics-font', visualSettings.lyricFont);
+    host.style.setProperty('--soda-plugin-lyrics-size', `${visualSettings.lyricSize}px`);
+  }
+
+  function createVisualSettingRow(labelText, control) {
+    const row = document.createElement('label');
+    row.className = 'soda-plugin-visual-setting-row';
+    const label = document.createElement('span');
+    label.textContent = labelText;
+    row.append(label, control);
+    return row;
+  }
+
+  function closeVisualSettings() {
+    visualSettingsOpen = false;
+    if (!visualDrawer) return;
+    visualDrawer.card?.classList.remove('settings-open');
+    visualDrawer.settingsPanel.hidden = true;
+  }
+
+  function openVisualSettings() {
+    if (!visualDrawer) return;
+    visualSettingsOpen = true;
+    visualDrawer.card?.classList.add('settings-open');
+    visualDrawer.settingsPanel.hidden = false;
+    visualDrawer.coverX.value = String(visualSettings.coverX);
+    visualDrawer.coverY.value = String(visualSettings.coverY);
+    visualDrawer.lyricFont.value = visualSettings.lyricFont;
+    visualDrawer.lyricColor.value = visualSettings.lyricColor;
+    visualDrawer.lyricSize.value = String(visualSettings.lyricSize);
+  }
+
+  function bindVisualSetting(control, key, transform = value => value) {
+    control.addEventListener('input', () => {
+      visualSettings[key] = transform(control.value);
+      saveVisualSettings();
+      applyVisualSettings(visibleLyricsHost());
+      if ((key === 'coverX' || key === 'coverY') && visualStageImage) buildCoverParticles(visualStageImage);
+    });
+  }
+
+  function visibleLyricsHost() {
+    const candidates = [...document.querySelectorAll(
+      '.lyric, .lyrics, [class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]',
+    )];
+    return candidates
+      .filter(element => {
+        if (!element || element.closest('.bottom-player')) return false;
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        return rect.width > 240 && rect.height > 120 && style.display !== 'none' && style.visibility !== 'hidden';
+      })
+      .sort((left, right) => {
+        const leftRect = left.getBoundingClientRect();
+        const rightRect = right.getBoundingClientRect();
+        return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
+      })[0];
+  }
+
+  function createModePlaceholder() {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 160 96');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('soda-plugin-mode-placeholder');
+    const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    background.setAttribute('width', '160');
+    background.setAttribute('height', '96');
+    background.setAttribute('rx', '10');
+    background.setAttribute('fill', '#151515');
+    const wave = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    wave.setAttribute('d', 'M12 60 C32 18 48 82 68 42 S105 26 119 52 S142 72 150 30');
+    wave.setAttribute('fill', 'none');
+    wave.setAttribute('stroke', '#bdbdbd');
+    wave.setAttribute('stroke-width', '3');
+    wave.setAttribute('stroke-linecap', 'round');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('cx', '80');
+    dot.setAttribute('cy', '48');
+    dot.setAttribute('r', '8');
+    dot.setAttribute('fill', '#f1f1f1');
+    svg.append(background, wave, dot);
+    return svg;
+  }
+
+  function closeVisualDrawer() {
+    if (!visualDrawer) return;
+    visualDrawer.panel.classList.remove('is-open');
+    visualDrawer.trigger.setAttribute('aria-expanded', 'false');
+    window.setTimeout(() => {
+      if (visualDrawer && !visualDrawer.panel.classList.contains('is-open')) visualDrawer.panel.hidden = true;
+    }, 180);
+  }
+
+  function setVisualMode(nextMode) {
+    visualMode = nextMode === visualModeKey ? visualModeKey : '';
+    saveVisualMode();
+    if (visualDrawer) {
+      visualDrawer.panel.querySelectorAll('[data-soda-plugin-mode-card]').forEach(card => {
+        card.classList.toggle('active', card.dataset.sodaPluginModeCard === visualMode);
+      });
+    }
+    syncVisualStage();
+    debugLog('visual-mode-changed', { mode: visualMode || 'native' });
+    showPluginToast(visualMode ? '\u5df2\u5207\u6362\u5230 Mineradio \u8f7b\u91cf\u6b4c\u8bcd\u6a21\u5f0f' : '\u5df2\u6062\u590d\u6c7d\u6c34\u539f\u751f\u6b4c\u8bcd', true);
+  }
+
+  function openVisualDrawer() {
+    if (!visualDrawer) return;
+    const opening = visualDrawer.panel.hidden || !visualDrawer.panel.classList.contains('is-open');
+    if (!opening) {
+      closeVisualDrawer();
+      return;
+    }
+    visualDrawer.panel.hidden = false;
+    window.requestAnimationFrame(() => {
+      visualDrawer.panel.classList.add('is-open');
+      visualDrawer.trigger.setAttribute('aria-expanded', 'true');
+    });
+  }
+
+  function createVisualDrawer() {
+    if (visualDrawer) return visualDrawer;
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'soda-plugin-visual-trigger';
+    trigger.setAttribute(visualTriggerMarker, '');
+    trigger.setAttribute('aria-label', '\u6253\u5f00\u64ad\u653e\u5668\u6a21\u5f0f');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.title = '\u64ad\u653e\u5668\u6a21\u5f0f';
+    const triggerIcon = document.createElement('img');
+    triggerIcon.src = visualDrawerIconUrl;
+    triggerIcon.alt = '';
+    triggerIcon.setAttribute('aria-hidden', 'true');
+    trigger.appendChild(triggerIcon);
+
+    const panel = document.createElement('section');
+    panel.className = 'menu soda-plugin-visual-drawer';
+    panel.setAttribute(visualDrawerMarker, '');
+    panel.setAttribute(nativeMenuScope, '');
+    panel.hidden = true;
+    const heading = document.createElement('div');
+    heading.className = 'soda-plugin-visual-drawer-title';
+    heading.textContent = '\u64ad\u653e\u5668\u6a21\u5f0f';
+    const grid = document.createElement('div');
+    grid.className = 'soda-plugin-visual-mode-grid';
+    const card = document.createElement('div');
+    card.className = 'soda-plugin-visual-mode-card';
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.dataset.sodaPluginModeCard = visualModeKey;
+    card.title = '\u4f7f\u7528\u8f7b\u91cf\u7c92\u5b50\u548c\u6b4c\u8bcd\u821e\u53f0';
+    const image = document.createElement('div');
+    image.className = 'soda-plugin-visual-mode-image';
+    image.appendChild(createModePlaceholder());
+    const label = document.createElement('span');
+    label.textContent = 'Mineradio \u6b4c\u8bcd\u821e\u53f0';
+    const settingsButton = document.createElement('button');
+    settingsButton.type = 'button';
+    settingsButton.className = 'soda-plugin-visual-mode-settings';
+    settingsButton.setAttribute('aria-label', '\u8bbe\u7f6e Mineradio \u6b4c\u8bcd\u821e\u53f0');
+    settingsButton.title = '\u8bbe\u7f6e';
+    const settingsIcon = document.createElement('img');
+    settingsIcon.src = visualSettingsIconUrl;
+    settingsIcon.alt = '';
+    settingsIcon.setAttribute('aria-hidden', 'true');
+    settingsButton.appendChild(settingsIcon);
+    settingsButton.addEventListener('click', event => {
+      event.stopPropagation();
+      openVisualSettings();
+    });
+    card.append(image, label, settingsButton);
+    card.addEventListener('click', event => {
+      event.stopPropagation();
+      setVisualMode(visualMode === visualModeKey ? '' : visualModeKey);
+    });
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      setVisualMode(visualMode === visualModeKey ? '' : visualModeKey);
+    });
+    grid.appendChild(card);
+    const settingsPanel = document.createElement('div');
+    settingsPanel.className = 'soda-plugin-visual-settings-panel';
+    settingsPanel.hidden = true;
+    const settingsTitle = document.createElement('div');
+    settingsTitle.className = 'soda-plugin-visual-settings-title';
+    settingsTitle.textContent = '\u6a21\u5f0f\u8bbe\u7f6e';
+    const coverTitle = document.createElement('div');
+    coverTitle.className = 'soda-plugin-visual-settings-group-title';
+    coverTitle.textContent = '\u5c01\u9762\u7c92\u5b50';
+    const coverX = document.createElement('input');
+    coverX.type = 'range';
+    coverX.min = '-50';
+    coverX.max = '50';
+    coverX.step = '1';
+    const coverY = document.createElement('input');
+    coverY.type = 'range';
+    coverY.min = '-50';
+    coverY.max = '50';
+    coverY.step = '1';
+    const lyricTitle = document.createElement('div');
+    lyricTitle.className = 'soda-plugin-visual-settings-group-title';
+    lyricTitle.textContent = '\u6b4c\u8bcd\u6837\u5f0f';
+    const lyricFont = document.createElement('select');
+    for (const [value, text] of [
+      ['MiSans, -apple-system, BlinkMacSystemFont, sans-serif', 'MiSans'],
+      ['Arial, sans-serif', 'Arial'],
+      ['Georgia, serif', 'Georgia'],
+    ]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      lyricFont.appendChild(option);
+    }
+    const lyricColor = document.createElement('input');
+    lyricColor.type = 'color';
+    const lyricSize = document.createElement('input');
+    lyricSize.type = 'range';
+    lyricSize.min = '16';
+    lyricSize.max = '64';
+    lyricSize.step = '1';
+    const done = document.createElement('button');
+    done.type = 'button';
+    done.className = 'soda-plugin-visual-settings-done';
+    done.textContent = '\u5b8c\u6210\u8bbe\u7f6e';
+    done.addEventListener('click', event => {
+      event.stopPropagation();
+      closeVisualSettings();
+    });
+    bindVisualSetting(coverX, 'coverX', Number);
+    bindVisualSetting(coverY, 'coverY', Number);
+    bindVisualSetting(lyricFont, 'lyricFont');
+    bindVisualSetting(lyricColor, 'lyricColor');
+    bindVisualSetting(lyricSize, 'lyricSize', Number);
+    settingsPanel.append(
+      settingsTitle,
+      coverTitle,
+      createVisualSettingRow('\u6c34\u5e73\u4f4d\u7f6e', coverX),
+      createVisualSettingRow('\u5782\u76f4\u4f4d\u7f6e', coverY),
+      lyricTitle,
+      createVisualSettingRow('\u5b57\u4f53', lyricFont),
+      createVisualSettingRow('\u989c\u8272', lyricColor),
+      createVisualSettingRow('\u5927\u5c0f', lyricSize),
+      done,
+    );
+    panel.append(heading, grid, settingsPanel);
+    trigger.addEventListener('click', event => {
+      event.stopPropagation();
+      openVisualDrawer();
+    });
+    panel.addEventListener('click', event => event.stopPropagation());
+    document.addEventListener('click', event => {
+      if (!visualDrawer) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest(`[${visualDrawerMarker}]`) && !target?.closest(`[${visualTriggerMarker}]`)) {
+        closeVisualDrawer();
+      }
+    }, true);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') closeVisualDrawer();
+    }, true);
+    document.body.append(trigger, panel);
+    visualDrawer = {
+      trigger,
+      panel,
+      card,
+      settingsPanel,
+      coverX,
+      coverY,
+      lyricFont,
+      lyricColor,
+      lyricSize,
+    };
+    visualDrawer.panel.querySelectorAll('[data-soda-plugin-mode-card]').forEach(item => {
+      item.classList.toggle('active', item.dataset.sodaPluginModeCard === visualMode);
+    });
+    return visualDrawer;
+  }
+
+  function resizeVisualStage() {
+    if (!visualStageCanvas || !visualStage) return;
+    const rect = visualStage.getBoundingClientRect();
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    visualStageCanvas.width = Math.max(1, Math.floor(rect.width * ratio));
+    visualStageCanvas.height = Math.max(1, Math.floor(rect.height * ratio));
+    visualStageCanvas.style.width = `${rect.width}px`;
+    visualStageCanvas.style.height = `${rect.height}px`;
+    visualStageCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (visualStageImage) buildCoverParticles(visualStageImage);
+  }
+
+  function stopVisualStage() {
+    if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
+    visualStageFrame = undefined;
+    visualStageLastFrame = 0;
+    visualStageParticles = [];
+    visualStageImage = undefined;
+    visualStageImageSource = undefined;
+    if (visualStage) visualStage.remove();
+    visualStage = undefined;
+    visualStageCanvas = undefined;
+    if (visualResizeBound) {
+      window.removeEventListener('resize', resizeVisualStage);
+      visualResizeBound = false;
+    }
+  }
+
+  function buildCoverParticles(image) {
+    if (!image || !visualStage) {
+      visualStageParticles = [];
+      return;
+    }
+    const width = 48;
+    const height = 48;
+    const sample = document.createElement('canvas');
+    sample.width = width;
+    sample.height = height;
+    const sampleContext = sample.getContext('2d', { willReadFrequently: true });
+    const imageWidth = image.naturalWidth || image.width || width;
+    const imageHeight = image.naturalHeight || image.height || height;
+    const scale = Math.max(width / imageWidth, height / imageHeight);
+    const drawWidth = imageWidth * scale;
+    const drawHeight = imageHeight * scale;
+    try {
+      sampleContext.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    } catch (_) {
+      sampleContext.fillStyle = '#d8d8d8';
+      sampleContext.fillRect(0, 0, width, height);
+    }
+    let pixels;
+    try {
+      pixels = sampleContext.getImageData(0, 0, width, height).data;
+    } catch (_) {
+      pixels = null;
+    }
+    const rect = visualStage.getBoundingClientRect();
+    const offsetX = rect.width * (visualSettings.coverX / 100);
+    const offsetY = rect.height * (visualSettings.coverY / 100);
+    visualStageParticles = Array.from({ length: 96 }, (_, index) => {
+      const gridX = index % 12;
+      const gridY = Math.floor(index / 12);
+      const pixelIndex = ((Math.min(height - 1, gridY * 5) * width) + Math.min(width - 1, gridX * 4)) * 4;
+      const red = pixels?.[pixelIndex] ?? 216;
+      const green = pixels?.[pixelIndex + 1] ?? 216;
+      const blue = pixels?.[pixelIndex + 2] ?? 216;
+      return {
+        x: ((gridX + 0.5) / 12) * rect.width + offsetX,
+        y: ((gridY + 0.5) / 8) * rect.height + offsetY,
+        vx: ((index % 5) - 2) * 0.055,
+        vy: (((index + 2) % 5) - 2) * 0.04,
+        size: index % 4 === 0 ? 2 : 1,
+        alpha: 0.24 + (index % 7) * 0.045,
+        phase: index * 0.63,
+        color: `rgb(${red}, ${green}, ${blue})`,
+      };
+    });
+  }
+
+  function drawVisualParticles(now) {
+    if (!visualStageCanvas || !visualStage?.isConnected) return;
+    const rect = visualStage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    if (now - visualStageLastFrame < 33) {
+      visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
+      return;
+    }
+    visualStageLastFrame = now;
+    const context = visualStageCanvas.getContext('2d');
+    context.clearRect(0, 0, rect.width, rect.height);
+    for (const particle of visualStageParticles) {
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      if (particle.x < -10 || particle.x > rect.width + 10) particle.vx *= -1;
+      if (particle.y < -10 || particle.y > rect.height + 10) particle.vy *= -1;
+      const pulse = 0.5 + Math.sin(now * 0.0012 + particle.phase) * 0.25;
+      context.fillStyle = particle.color.replace('rgb(', 'rgba(').replace(')', `, ${Math.max(0.08, particle.alpha * pulse)})`);
+      context.fillRect(particle.x, particle.y, particle.size, particle.size);
+    }
+    visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
+  }
+
+  function startVisualStage(host) {
+    if (!host) return;
+    if (!visualStage || visualStage.parentElement !== host) {
+      stopVisualStage();
+      visualStage = document.createElement('div');
+      visualStage.className = 'soda-plugin-mineradio-stage';
+      visualStage.setAttribute(visualStageMarker, '');
+      visualStageCanvas = document.createElement('canvas');
+      visualStageCanvas.className = 'soda-plugin-mineradio-canvas';
+      visualStage.appendChild(visualStageCanvas);
+      host.appendChild(visualStage);
+      resizeVisualStage();
+      if (!visualResizeBound) {
+        window.addEventListener('resize', resizeVisualStage);
+        visualResizeBound = true;
+      }
+    }
+    const source = lastPlayable ? coverUrl(lastPlayable) : '';
+    if (source && source !== visualStageImageSource) {
+      visualStageImageSource = source;
+      visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
+      const image = new Image();
+      image.onload = () => {
+        if (visualStageImageSource !== source) return;
+        visualStageImage = image;
+        buildCoverParticles(image);
+      };
+      image.onerror = () => {
+        if (visualStageImageSource === source) {
+          visualStageImage = undefined;
+          buildCoverParticles(undefined);
+        }
+      };
+      image.src = source;
+    } else if (!source) {
+      visualStageImage = undefined;
+      visualStageImageSource = undefined;
+      visualStage.style.removeProperty('--soda-plugin-cover-image');
+      buildCoverParticles(undefined);
+    }
+    applyVisualSettings(host);
+    if (!visualStageFrame) visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
+  }
+
+  function syncVisualStage() {
+    const host = visibleLyricsHost();
+    if (!host || !visualMode) {
+      stopVisualStage();
+      document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
+      return;
+    }
+    host.classList.add('soda-plugin-mineradio-host');
+    startVisualStage(host);
+    if (visualDrawer) {
+      const rect = host.getBoundingClientRect();
+      visualDrawer.trigger.style.top = `${Math.max(80, Math.min(window.innerHeight - 160, rect.top + rect.height * 0.5 - 46))}px`;
+      visualDrawer.panel.style.top = `${Math.max(72, Math.min(window.innerHeight - 300, rect.top + rect.height * 0.5 - 150))}px`;
+    }
+  }
+
+  function syncVisualDrawer() {
+    const host = visibleLyricsHost();
+    const drawer = createVisualDrawer();
+    const visible = Boolean(host);
+    drawer.trigger.hidden = !visible;
+    if (!visible) closeVisualDrawer();
+    if (visible) {
+      const rect = host.getBoundingClientRect();
+      const top = Math.max(80, Math.min(window.innerHeight - 160, rect.top + rect.height * 0.5 - 46));
+      drawer.trigger.style.top = `${top}px`;
+      drawer.panel.style.top = `${Math.max(72, Math.min(window.innerHeight - 300, top - 104))}px`;
+    }
+    syncVisualStage();
   }
 
   function mark(element, attribute) {
@@ -1473,87 +2149,32 @@
     await delay(1500);
   }
 
+  function getDownloadApplication() {
+    if (!downloadApplication) {
+      downloadApplication = createDownloadApplicationService({
+        state,
+        records: () => downloads,
+        setRecords: next => {
+          downloads = next;
+          saveDownloads();
+        },
+        update: updateDownloadRecord,
+        render: renderDownloadPage,
+        notify: showPluginToast,
+        log: debugLog,
+        makeJobId,
+        cleanText: cleanSongText,
+        summarize: summarizePlayable,
+        qualityOptions,
+        bridge: createBridgeClient(bridge),
+        cache: createNativeCacheGateway(prepareNativeCache),
+      });
+    }
+    return downloadApplication;
+  }
+
   async function startDownload(playable, row) {
-    if (!playable) return;
-    if (state.downloading) {
-      debugLog('download-skipped-busy', { playable: summarizePlayable(playable) });
-      showPluginToast('\u4e0a\u4e00\u4e2a\u4e0b\u8f7d\u4ecd\u5728\u8fdb\u884c');
-      return;
-    }
-    state.downloading = true;
-    const jobId = makeJobId();
-    const title = cleanSongText(playable.name) || '\u672a\u77e5\u6b4c\u66f2';
-    const artist = cleanSongText((playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '));
-    const album = cleanSongText(playable.album?.name || '');
-    const availableQualities = Array.isArray(playable.bit_rates)
-      ? qualityOptions(playable).map(option => option.key)
-      : [];
-    const selectedQuality = state.quality === 'hi_res' ? 'highest' : state.quality;
-    if (availableQualities.length && !availableQualities.includes(selectedQuality)) {
-      debugLog('download-quality-unavailable', {
-        title,
-        selected: selectedQuality,
-        available: availableQualities,
-      });
-      state.downloading = false;
-      showPluginToast(`\u5f53\u524d\u6b4c\u66f2\u4e0d\u652f\u6301${qualityLabels[selectedQuality] || selectedQuality}`);
-      return;
-    }
-    downloads = [{
-      jobId,
-      title,
-      artist,
-      album,
-      cover: playable.cover_url || null,
-      quality: state.quality,
-      status: 'downloading',
-      progress: 0,
-      phase: '\u6b63\u5728\u4e0b\u8f7d',
-      createdAt: Date.now(),
-    }, ...downloads].slice(0, 100);
-    saveDownloads();
-    renderDownloadPage();
-    showPluginToast(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
-    try {
-      await prepareNativeCache(playable, row);
-      debugLog('restore-start', { jobId, trackId: playable.id, quality: state.quality, outputDir: state.directory });
-      const result = await bridge('restore', {
-        jobId,
-        trackId: playable.id,
-        quality: state.quality,
-        outputDir: state.directory,
-        title,
-        artist,
-        album,
-      });
-      debugLog('restore-finished', {
-        jobId,
-        trackId: playable.id,
-        chunkId: result.chunkId || '',
-        quality: state.quality,
-        output: result.output || '',
-      });
-      updateDownloadRecord(jobId, {
-        status: 'completed',
-        progress: 100,
-        phase: '\u4e0b\u8f7d\u5b8c\u6210',
-        chunkId: result.chunkId || '',
-        output: result.output || '',
-        validated: result.validated === true,
-      });
-      showPluginToast(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
-    } catch (error) {
-      updateDownloadRecord(jobId, {
-        status: 'failed',
-        progress: 100,
-        phase: '\u4e0b\u8f7d\u5931\u8d25',
-        error: error?.message || String(error),
-      });
-      debugLog('download-error', { jobId, message: error?.message || String(error), playable: summarizePlayable(playable), quality: state.quality });
-      showPluginToast(`\u4e0b\u8f7d\u5931\u8d25\uff1a${error.message}`);
-    } finally {
-      state.downloading = false;
-    }
+    return getDownloadApplication().start(playable, row);
   }
 
   function bindSettingsRows(section) {
@@ -1654,6 +2275,7 @@
   window.setInterval(() => {
     mountPlugin();
     bindPageHooks();
+    syncVisualDrawer();
   }, 1000);
   reloadStyles();
   window.setInterval(reloadStyles, 1000);
