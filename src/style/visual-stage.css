@@ -1,0 +1,250 @@
+.soda-plugin-mineradio-host {
+  position: relative !important;
+  z-index: 10007 !important;
+  isolation: isolate;
+  background: transparent !important;
+}
+
+.soda-plugin-mineradio-background {
+  position: fixed !important;
+  z-index: 10000 !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  object-fit: cover;
+  pointer-events: none !important;
+  opacity: 0.24;
+  filter: blur(var(--soda-plugin-background-blur, 12px)) saturate(0.88);
+  transform: scale(1.08);
+  transform-origin: center;
+  background: #111;
+}
+
+.soda-plugin-mineradio-stage {
+  position: fixed !important;
+  z-index: 10010 !important;
+  inset: auto;
+  overflow: hidden;
+  background: transparent;
+  border-radius: 28px !important;
+  box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.26), 0 14px 36px rgba(0, 0, 0, 0.2);
+  will-change: left, top, width, height;
+  pointer-events: none;
+}
+
+.soda-plugin-mineradio-stage.soda-plugin-mineradio-stage-source-surface {
+  background: linear-gradient(135deg, rgba(9, 16, 22, 0.98), rgba(18, 31, 37, 0.96));
+}
+
+.soda-plugin-mineradio-stage::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-image: var(--soda-plugin-cover-image);
+  background-position: center;
+  background-size: cover;
+  filter: saturate(0.86) blur(16px);
+  opacity: 0.22;
+  transform: scale(1.06);
+  content: '';
+}
+
+.soda-plugin-mineradio-stage::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.035) 0%, rgba(0, 0, 0, 0.04) 52%, rgba(0, 0, 0, 0.2) 100%);
+  content: '';
+}
+
+.soda-plugin-mineradio-canvas {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.92;
+}
+
+.soda-plugin-mineradio-fullscreen-surface {
+  position: fixed !important;
+  z-index: 2147483000 !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  display: block;
+  overflow: hidden !important;
+  background: transparent !important;
+  pointer-events: none !important;
+  isolation: isolate;
+}
+
+.soda-plugin-mineradio-fullscreen-canvas {
+  position: fixed !important;
+  z-index: 1 !important;
+  inset: 0 !important;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+  pointer-events: none !important;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+
+.soda-plugin-mineradio-reference-wrap {
+  position: absolute !important;
+  z-index: 2 !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  pointer-events: none !important;
+  perspective: 1200px;
+  transform-style: preserve-3d;
+  contain: layout style;
+}
+
+.soda-plugin-mineradio-reference-stage {
+  position: absolute !important;
+  z-index: 2 !important;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px 30px;
+  pointer-events: none !important;
+  transform-origin: center;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  contain: layout style;
+  will-change: transform, filter;
+}
+
+.soda-plugin-mineradio-reference-lyric-viewport {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.66em 0.4em 0.78em;
+  box-sizing: border-box;
+  text-align: center;
+  isolation: isolate;
+  filter: drop-shadow(0 1px 2.4px rgba(4, 6, 12, 0.58)) drop-shadow(0 0 4.8px rgba(4, 6, 12, 0.3));
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%);
+}
+
+.soda-plugin-mineradio-reference-line {
+  position: relative;
+  z-index: 2;
+  display: inline-block;
+  max-width: 100%;
+  color: #fff;
+  font-family: Inter, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", Arial, sans-serif;
+  font-size: 58px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-align: center;
+  padding: 0.2em 0.12em 0.34em;
+  margin: -0.2em -0.12em -0.34em;
+  background: linear-gradient(90deg, #f6fdff 0%, #f6fdff 46%, #fff0b8 52%, #9cffdf 58%, #f6fdff 72%, #f6fdff 100%);
+  background-size: 220% 100%;
+  background-position: var(--soda-plugin-mineradio-line-progress, 0%) 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 0.18px rgba(255, 255, 255, 0.72);
+  paint-order: stroke fill;
+  text-shadow: 0 0 1px rgba(255, 255, 255, 0.34), 0 0 8px rgba(156, 255, 223, 0.42), 0 0 18px rgba(156, 255, 223, 0.3);
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: opacity, filter, transform, background-position;
+}
+
+.soda-plugin-mineradio-reference-line.soda-plugin-mineradio-reference-line-enter {
+  animation: soda-plugin-mineradio-lyric-in 820ms cubic-bezier(0.16, 0.84, 0.32, 1.02) forwards;
+}
+
+.soda-plugin-visual-selection-box {
+  position: fixed !important;
+  z-index: 2147483005 !important;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.34), 0 0 24px rgba(156, 255, 223, 0.2);
+  cursor: move;
+  pointer-events: auto !important;
+  touch-action: none;
+}
+
+.soda-plugin-mineradio-host.soda-plugin-mineradio-fullscreen-host {
+  position: fixed !important;
+  z-index: 10013 !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  opacity: var(--soda-plugin-fullscreen-lyrics-opacity, 1) !important;
+  transform: scale(var(--soda-plugin-fullscreen-scale, 1));
+  transform-origin: center center;
+  pointer-events: none !important;
+  transition: opacity 260ms ease, transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.soda-plugin-mineradio-fullscreen-host > * {
+  visibility: hidden !important;
+  max-width: min(840px, 78vw) !important;
+  max-height: 78vh !important;
+}
+
+.soda-plugin-mineradio-fullscreen-host .soda-plugin-native-cover-visible-fullscreen {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.soda-plugin-mineradio-host > *:not([data-soda-plugin-mineradio-stage]) {
+  position: relative;
+  z-index: 2;
+}
+
+.soda-plugin-particle-cover-source-hidden {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  background: transparent !important;
+  background-image: none !important;
+  pointer-events: none !important;
+}
+
+.soda-plugin-native-visual-suppressed,
+.soda-plugin-native-cover-context-suppressed {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.soda-plugin-native-lyrics-suppressed [class*="lyric"],
+.soda-plugin-native-lyrics-suppressed [class*="lyrics"],
+.soda-plugin-native-lyrics-suppressed [data-testid*="lyric"] {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
+.soda-plugin-mineradio-host [class*="lyrics"] [class*="active"],
+.soda-plugin-mineradio-host [class*="lyric"].active,
+.soda-plugin-mineradio-host [class*="lyrics"].active {
+  color: var(--soda-plugin-lyrics-color, #fff) !important;
+  font-family: var(--soda-plugin-lyrics-font, MiSans, sans-serif) !important;
+  font-size: var(--soda-plugin-lyrics-size, 30px) !important;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.34);
+  transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
+}

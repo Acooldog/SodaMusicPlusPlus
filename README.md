@@ -5,10 +5,10 @@ Windows client.
 
 ## Source
 
-- `soda-plugin-poc.js`: generated browser-loadable plugin entry point.
-- `src/entry.js`: source composition entry used to build the root plugin file.
-- `src/presentation/plugin-runtime.js`: renderer lifecycle and feature composition.
-- `src/style/soda-plugin-poc.css`: native-style settings-page presentation.
+- `src/entry.js`: named runtime-chunk manifest used by the build entry.
+- `src/presentation/plugin-runtime.js`: presentation composition manifest.
+- `src/presentation/runtime/`: cohesive renderer chunks split by feature.
+- `src/style/`: cohesive CSS parts; `soda-plugin-poc.css` is the style entry part.
 - `src/bridge/entry.js`: loopback-only bridge composition root.
 - `qishui-start-bridge.vbs`: starts only the local bridge from the plugin item.
 - `qishui-shortcut-launcher.vbs`: starts the helper and then the Soda Music launcher.
@@ -76,9 +76,10 @@ npm install
 npm run build:plugin
 ```
 
-The generated `soda-plugin-poc.js` is the only plugin entry loaded by the
-client. Keep CSS source under `src/style`; deployment copies that file to the
-client resource name `soda-plugin-poc.css`.
+The generated `build/soda-plugin-poc.js` and `build/soda-plugin-poc.css` are the
+only browser resources loaded by the client. The build concatenates the CSS
+parts into the client resource name `soda-plugin-poc.css`. The `build/` and
+`.vscode/` directories are intentionally ignored and must not be committed.
 
 ## Legal and license notice
 
@@ -108,7 +109,8 @@ on it.
 
 ## Architecture
 
-The project uses a three-layer architecture:
+The project uses a three-layer architecture, with presentation files kept
+below roughly 300 lines and split at feature boundaries:
 
 - Presentation: Soda settings, the lyrics-mode drawer, the download list, and native-looking notifications.
 - Application: download use cases, cache-restore orchestration, progress state transitions, and error feedback.

@@ -1,0 +1,149 @@
+  function localPathToFileUrl(path) {
+    const value = String(path || '').trim();
+    if (!value) return '';
+    if (/^(?:file|app|https?):\/\//i.test(value)) return value;
+    return `file:///${value.replace(/\\/g, '/')}`;
+  }
+
+  function stopVisualBackground() {
+    if (!visualBackground) return;
+    visualBackground.pause();
+    visualBackground.removeAttribute('src');
+    visualBackground.load();
+    visualBackground.remove();
+    visualBackground = undefined;
+    visualBackgroundSource = undefined;
+  }
+
+  function syncVisualBackground() {
+    if (visualMode !== visualModeKey) {
+      stopVisualBackground();
+      return;
+    }
+    const source = localPathToFileUrl(visualSettings.backgroundPath);
+    if (!source) {
+      stopVisualBackground();
+      return;
+    }
+    if (!visualBackground) {
+      visualBackground = document.createElement('video');
+      visualBackground.className = 'soda-plugin-mineradio-background';
+      visualBackground.muted = true;
+      visualBackground.loop = true;
+      visualBackground.autoplay = true;
+      visualBackground.playsInline = true;
+      visualBackground.preload = 'auto';
+      visualBackground.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(visualBackground);
+    }
+    visualBackground.style.setProperty('--soda-plugin-background-blur', `${visualSettings.backgroundBlur}px`);
+    visualBackground.poster = localPathToFileUrl(visualWallpaperPreviewPath);
+    if (visualBackgroundSource !== source) {
+      visualBackgroundSource = source;
+      visualBackground.src = source;
+      visualBackground.load();
+      debugLog('visual-background-source', { source });
+    }
+    visualBackground.play().catch(error => {
+      debugLog('visual-background-play-error', { message: String(error?.message || error) });
+    });
+  }
+
+  function syncNativeLyricsBackdrop(host = visibleLyricsHost()) {
+    document.querySelectorAll('.soda-plugin-native-lyrics-backdrop-disabled').forEach(node => {
+      node.classList.remove('soda-plugin-native-lyrics-backdrop-disabled');
+    });
+    if (!visualSettings.disableNativeLyricsBackdrop || !host) return;
+    const candidates = [host];
+    let cursor = host.parentElement;
+    for (let depth = 0; cursor && cursor !== document.body && depth < 6; depth += 1, cursor = cursor.parentElement) {
+      candidates.push(cursor);
+    }
+    const applied = candidates.filter(node => {
+      if (!node || node === visualStage || node === visualBackground || node.hasAttribute(visualStageMarker)) return false;
+      const rect = node.getBoundingClientRect();
+      return rect.width >= window.innerWidth * 0.55 && rect.height >= window.innerHeight * 0.35;
+    });
+    applied.forEach(node => node.classList.add('soda-plugin-native-lyrics-backdrop-disabled'));
+    if (applied.length) {
+      debugLog('native-lyrics-backdrop-disabled', {
+        count: applied.length,
+        nodes: applied.slice(0, 4).map(node => describeElement(node)),
+      });
+    }
+  }
+
+  function applyVisualSettings(host) {
+    if (!host) return;
+    const presentation = visualPresentationSettings();
+    host.style.setProperty('--soda-plugin-lyrics-color', presentation.lyricColor);
+    host.style.setProperty('--soda-plugin-lyrics-font', presentation.lyricFont);
+    host.style.setProperty('--soda-plugin-lyrics-size', `${presentation.lyricSize}px`);
+    syncNativeLyricsBackdrop(host);
+    syncVisualBackground();
+  }
+
+  function createVisualSettingRow(labelText, control) {
+    const row = document.createElement('label');
+    row.className = 'soda-plugin-visual-setting-row';
+    const label = document.createElement('span');
+    label.textContent = labelText;
+    row.append(label, control);
+    return row;
+  }
+
+  function closeVisualSettings() {
+    visualSettingsOpen = false;
+    if (!visualDrawer) return;
+    visualDrawer.card?.classList.remove('settings-open');
+    visualDrawer.settingsPanel.hidden = true;
+  }
+
+  function openVisualSettings() {
+    if (!visualDrawer || shouldUseFullscreenParticleDensity()) return;
+    visualSettingsOpen = true;
+    visualDrawer.card?.classList.add('settings-open');
+    visualDrawer.settingsPanel.hidden = false;
+    visualDrawer.coverX.value = String(visualSettings.coverX);
+    visualDrawer.coverY.value = String(visualSettings.coverY);
+    visualDrawer.lyricFont.value = visualSettings.lyricFont;
+    visualDrawer.lyricColor.value = visualSettings.lyricColor;
+    visualDrawer.lyricSize.value = String(visualSettings.lyricSize);
+    visualDrawer.particleCount.value = String(visualSettings.particleCount);
+    visualDrawer.rhythmEffect.value = visualSettings.rhythmEffect;
+    visualDrawer.backgroundPath.value = visualSettings.backgroundPath;
+    visualDrawer.backgroundBlur.value = String(visualSettings.backgroundBlur);
+    visualDrawer.nativeBackdrop.value = visualSettings.disableNativeLyricsBackdrop ? 'disabled' : 'keep';
+  }
+
+  function bindVisualSetting(control, key, transform = value => value) {
+    const eventName = control.tagName === 'SELECT' ? 'change' : 'input';
+    control.addEventListener(eventName, () => {
+      if (shouldUseFullscreenParticleDensity() && key !== 'backgroundPath' && key !== 'backgroundBlur') return;
+      visualSettings[key] = transform(control.value);
+      saveVisualSettings();
+      applyVisualSettings(visibleLyricsHost());
+      if (key === 'backgroundPath' || key === 'backgroundBlur') syncVisualBackground();
+      if ((key === 'coverX' || key === 'coverY' || key === 'particleCount') && visualStageImage) {
+        buildCoverParticles(visualStageImage);
+      }
+    });
+  }
+
+  function visibleLyricsHost() {
+    const candidates = [...document.querySelectorAll(
+      '.lyric, .lyrics, [class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]',
+    )];
+    return candidates
+      .filter(element => {
+        if (!element || element.closest('.bottom-player')) return false;
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        return rect.width > 240 && rect.height > 120 && style.display !== 'none' && style.visibility !== 'hidden';
+      })
+      .sort((left, right) => {
+        const leftRect = left.getBoundingClientRect();
+        const rightRect = right.getBoundingClientRect();
+        return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
+      })[0];
+  }

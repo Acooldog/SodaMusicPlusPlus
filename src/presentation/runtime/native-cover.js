@@ -1,0 +1,145 @@
+  function visibleCoverElement(host) {
+    const cachedCover = visualCoverContainer?.classList.contains('soda-plugin-particle-cover-source-hidden')
+      ? (visualCoverContainer?.querySelector('img[src], img[currentSrc]') || visualCoveredImage)
+      : undefined;
+    const candidates = [...document.querySelectorAll('img[src], img[currentSrc]')]
+      .filter(element => {
+        if (!element || element.closest('.bottom-player') || element.closest(`[${visualDrawerMarker}]`)) return false;
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        const ratio = rect.width / Math.max(1, rect.height);
+        return rect.width >= 160
+          && rect.height >= 160
+          && ratio > 0.72
+          && ratio < 1.38
+          && style.display !== 'none'
+          && (style.visibility !== 'hidden' || element === visualCoveredImage);
+      });
+    if (!candidates.length) return cachedCover;
+    return candidates.sort((left, right) => {
+      const leftRect = left.getBoundingClientRect();
+      const rightRect = right.getBoundingClientRect();
+      const hostRect = host?.getBoundingClientRect();
+      const leftDistance = hostRect ? Math.abs(leftRect.top - hostRect.top) : 0;
+      const rightDistance = hostRect ? Math.abs(rightRect.top - hostRect.top) : 0;
+      return (rightRect.width * rightRect.height - leftRect.width * leftRect.height) || leftDistance - rightDistance;
+    })[0];
+  }
+
+  function visibleCoverContainer(host) {
+    const hostRect = host?.getBoundingClientRect();
+    return [...document.querySelectorAll('[class*="cover"], [class*="Cover"], .image')]
+      .filter(element => {
+        if (!element || element.closest('.bottom-player') || element.closest(`[${visualDrawerMarker}]`)) return false;
+        if (element.matches(`[${visualStageMarker}], .soda-plugin-mineradio-fullscreen-surface`)) return false;
+        const rect = element.getBoundingClientRect();
+        const style = window.getComputedStyle(element);
+        const ratio = rect.width / Math.max(1, rect.height);
+        return rect.width >= 160
+          && rect.height >= 160
+          && ratio > 0.72
+          && ratio < 1.38
+          && style.display !== 'none'
+          && style.visibility !== 'hidden';
+      })
+      .sort((left, right) => {
+        const leftRect = left.getBoundingClientRect();
+        const rightRect = right.getBoundingClientRect();
+        const leftDistance = hostRect ? Math.abs(leftRect.top - hostRect.top) : 0;
+        const rightDistance = hostRect ? Math.abs(rightRect.top - hostRect.top) : 0;
+        return (rightRect.width * rightRect.height - leftRect.width * leftRect.height) || leftDistance - rightDistance;
+      })[0];
+  }
+
+  function coverContainerForElement(image) {
+    if (!image) return undefined;
+    const candidate = image.closest('[class*="cover"], [class*="Cover"], .image');
+    if (!candidate) return image;
+    if (candidate.matches('.image')) return candidate;
+    const imageRect = image.getBoundingClientRect();
+    const candidateRect = candidate.getBoundingClientRect();
+    const isNearCoverSize = candidateRect.width >= imageRect.width * 0.72
+      && candidateRect.width <= imageRect.width * 2.6
+      && candidateRect.height >= imageRect.height * 0.72
+      && candidateRect.height <= imageRect.height * 2.6;
+    return isNearCoverSize ? candidate : image;
+  }
+
+  function restoreVisualCoverNodeStyle(node) {
+    const snapshot = visualCoverInlineStyleSnapshots.get(node);
+    if (!snapshot) return;
+    Object.entries(snapshot).forEach(([property, [value, priority]]) => {
+      if (value) node.style.setProperty(property, value, priority);
+      else node.style.removeProperty(property);
+    });
+    visualCoverInlineStyleSnapshots.delete(node);
+  }
+
+  function setVisualCoverNodeHidden(node, hidden) {
+    if (!node) return;
+    const hiddenClass = 'soda-plugin-particle-cover-source-hidden';
+    if (hidden) {
+      if (!visualCoverInlineStyleSnapshots.has(node)) {
+        visualCoverInlineStyleSnapshots.set(node, {
+          opacity: [node.style.getPropertyValue('opacity'), node.style.getPropertyPriority('opacity')],
+          visibility: [node.style.getPropertyValue('visibility'), node.style.getPropertyPriority('visibility')],
+          background: [node.style.getPropertyValue('background'), node.style.getPropertyPriority('background')],
+          backgroundImage: [node.style.getPropertyValue('background-image'), node.style.getPropertyPriority('background-image')],
+          pointerEvents: [node.style.getPropertyValue('pointer-events'), node.style.getPropertyPriority('pointer-events')],
+        });
+      }
+      if (!node.classList.contains(hiddenClass)) node.classList.add(hiddenClass);
+      const hiddenStyles = {
+        opacity: '0',
+        visibility: 'hidden',
+        background: 'transparent',
+        backgroundImage: 'none',
+        pointerEvents: 'none',
+      };
+      Object.entries(hiddenStyles).forEach(([property, value]) => {
+        const cssProperty = property.replace(/[A-Z]/g, match => `-${match.toLowerCase()}`);
+        if (node.style.getPropertyValue(cssProperty) !== value
+          || node.style.getPropertyPriority(cssProperty) !== 'important') {
+          node.style.setProperty(cssProperty, value, 'important');
+        }
+      });
+      return;
+    }
+    if (node.classList.contains(hiddenClass)) node.classList.remove(hiddenClass);
+    restoreVisualCoverNodeStyle(node);
+  }
+
+  function restoreLegacyVisualCoverNodes(...exceptNodes) {
+    const preservedNodes = new Set(exceptNodes.filter(Boolean));
+    document.querySelectorAll('.soda-plugin-particle-cover-source-hidden').forEach(node => {
+      if (!preservedNodes.has(node)) setVisualCoverNodeHidden(node, false);
+    });
+    [...visualCoverInlineStyleSnapshots.keys()]
+      .filter(node => !preservedNodes.has(node))
+      .forEach(node => setVisualCoverNodeHidden(node, false));
+  }
+
+  function setVisualCoverSourceHidden(hidden) {
+    const nodes = new Set([visualCoveredImage, visualCoverContainer].filter(Boolean));
+    nodes.forEach(node => setVisualCoverNodeHidden(node, hidden));
+    if (!hidden) {
+      [...visualCoverInlineStyleSnapshots.keys()]
+        .filter(node => !nodes.has(node))
+        .forEach(node => setVisualCoverNodeHidden(node, false));
+    }
+  }
+
+  function syncNativeCoverFullscreenVisibility(host, fullscreen) {
+    document.querySelectorAll('.soda-plugin-native-cover-visible-fullscreen').forEach(node => {
+      node.classList.remove('soda-plugin-native-cover-visible-fullscreen');
+    });
+    if (!fullscreen) return;
+    let node = visualCoverContainer?.isConnected
+      ? visualCoverContainer
+      : visualCoveredImage?.isConnected ? visualCoveredImage : undefined;
+    if (!node) return;
+    while (node.parentElement && node.parentElement !== host && node.parentElement !== document.body) {
+      node = node.parentElement;
+    }
+    node.classList.add('soda-plugin-native-cover-visible-fullscreen');
+  }

@@ -1,0 +1,212 @@
+.soda-plugin-visual-trigger {
+  position: fixed;
+  right: 0;
+  z-index: 10020;
+  width: 34px;
+  height: 92px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-right: 0;
+  border-radius: 46px 0 0 46px;
+  background: #626262;
+  color: #fff;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  transition: background-color 0.18s ease, width 0.18s ease;
+}
+
+.soda-plugin-visual-trigger:hover,
+.soda-plugin-visual-trigger:focus-visible {
+  width: 42px;
+  background: #767676;
+  outline: none;
+}
+
+.soda-plugin-visual-trigger img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+
+.soda-plugin-visual-fullscreen-button {
+  position: fixed;
+  top: 48px;
+  right: 20px;
+  z-index: 10030;
+  width: 42px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 9px;
+  background: rgba(70, 78, 88, 0.38);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24);
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.soda-plugin-visual-fullscreen-button[hidden] {
+  display: none;
+}
+
+.soda-plugin-visual-fullscreen-button:hover,
+.soda-plugin-visual-fullscreen-button:focus-visible {
+  border-color: rgba(255, 255, 255, 0.62);
+  background: rgba(128, 136, 148, 0.52);
+  outline: none;
+  transform: translateY(1px);
+}
+
+.soda-plugin-visual-fullscreen-button img {
+  width: 18px;
+  height: 18px;
+  display: block;
+  object-fit: contain;
+}
+
+.soda-plugin-visual-drawer {
+  position: fixed;
+  right: 16px;
+  z-index: 10019;
+  width: min(356px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  background: #0c0c0c;
+  color: #f2f2f2;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.42);
+  opacity: 0;
+  transform: translateX(14px) scale(0.98);
+  transform-origin: right center;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.soda-plugin-visual-drawer.is-open {
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  pointer-events: auto;
+}
+
+.soda-plugin-visual-settings-inline {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 12px;
+  padding: 14px 0 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f2f2f2;
+}
+
+.soda-plugin-visual-drawer-title {
+  margin: 0 0 12px;
+  color: #f4f4f4;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.soda-plugin-visual-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.soda-plugin-visual-mode-card {
+  position: relative;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  background: #181818;
+  color: #e7e7e7;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.soda-plugin-visual-mode-card.settings-open {
+  border-color: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.16);
+}
+
+.soda-plugin-visual-mode-card:hover,
+.soda-plugin-visual-mode-card:focus-visible {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: #292929;
+  outline: none;
+}
+
+.soda-plugin-visual-mode-card.active {
+  border-color: rgba(255, 255, 255, 0.52);
+  background: #303030;
+}
+
+.soda-plugin-visual-mode-image {
+  width: 100%;
+  aspect-ratio: 160 / 96;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #151515;
+}
+
+.soda-plugin-mode-placeholder {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.soda-plugin-visual-mode-card > span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: #e7e7e7;
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soda-plugin-visual-mode-settings {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.64);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.16s ease, background-color 0.16s ease;
+}
+
+.soda-plugin-visual-mode-card:hover .soda-plugin-visual-mode-settings,
+.soda-plugin-visual-mode-card:focus-within .soda-plugin-visual-mode-settings,
+.soda-plugin-visual-mode-card.settings-open .soda-plugin-visual-mode-settings {
+  opacity: 1;
+}
+
+.soda-plugin-visual-mode-settings:hover,
+.soda-plugin-visual-mode-settings:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+}
+
+.soda-plugin-visual-mode-settings img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.soda-plugin-visual-settings-panel {

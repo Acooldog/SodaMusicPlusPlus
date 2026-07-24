@@ -1,5 +1,7 @@
 # 调试验证目录，禁止提交恢复出的音频、缓存和本地测试文件
 debug/
+build/
+.vscode/
 
 # 汽水音乐缓存与恢复产物
 *.bin
@@ -15,8 +17,6 @@ debug/
 # 本地运行与构建产物
 node_modules/
 dist/
-build/
 *.log
 *.tmp
 *.temp
-

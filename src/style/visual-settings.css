@@ -1,0 +1,97 @@
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.soda-plugin-visual-settings-title,
+.soda-plugin-visual-settings-group-title {
+  color: #f2f2f2;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.soda-plugin-visual-settings-group-title {
+  margin-top: 10px;
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.soda-plugin-visual-setting-row {
+  min-width: 0;
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 12px;
+}
+
+.soda-plugin-visual-setting-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.soda-plugin-visual-setting-row input[type="range"],
+.soda-plugin-visual-setting-row select,
+.soda-plugin-visual-setting-row input[type="text"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.soda-plugin-visual-setting-row select {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #222;
+  color: #f2f2f2;
+}
+
+.soda-plugin-visual-setting-row input[type="text"] {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #222;
+  color: #f2f2f2;
+  font: inherit;
+}
+
+.soda-plugin-visual-setting-row input[type="color"] {
+  width: 34px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #222;
+}
+
+.soda-plugin-visual-settings-done {
+  width: 100%;
+  height: 34px;
+  margin-top: 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #f2f2f2;
+  color: #151515;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.soda-plugin-visual-settings-done:hover,
+.soda-plugin-visual-settings-done:focus-visible {
+  background: #fff;
+  outline: none;
+}
+
+.soda-plugin-sub-nav-item {
+  padding-left: 26px !important;
+  font-size: 12px !important;
+}

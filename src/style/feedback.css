@@ -1,0 +1,75 @@
+@media (max-width: 640px) {
+  .soda-plugin-visual-drawer {
+    right: 8px;
+    width: min(320px, calc(100vw - 16px));
+  }
+}
+
+@keyframes soda-plugin-context-menu-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes soda-plugin-mineradio-lyric-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 32px, -120px) rotateX(24deg) rotateY(-18deg) scale(0.78);
+    filter: blur(12px);
+  }
+  58% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1);
+    filter: blur(0);
+  }
+}
+
+.toast-container[data-soda-plugin-toast] {
+  pointer-events: none;
+  position: fixed;
+  z-index: 9999;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  left: 0;
+  bottom: 120px;
+}
+
+.toast-container[data-soda-plugin-toast] .toast {
+  padding: 12px 24px;
+  background: rgba(37, 37, 37, 0.85);
+  backdrop-filter: blur(20px);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px 0 rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+  color: white;
+  font-weight: 500;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.toast-container[data-soda-plugin-toast] .toast-text {
+  white-space: pre-wrap;
+  text-align: center;
+}
+
+.soda-plugin-toast-icon {
+  margin-right: 8px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 18px;
+}
