@@ -489,10 +489,17 @@
     return isNearCoverSize ? candidate : image;
   }
 
-  function restoreLegacyVisualCoverNodes(exceptNode) {
+  function restoreLegacyVisualCoverNodes(...exceptNodes) {
+    const preservedNodes = new Set(exceptNodes.filter(Boolean));
     document.querySelectorAll('.soda-plugin-particle-cover-source-hidden').forEach(node => {
-      if (node !== exceptNode) node.classList.remove('soda-plugin-particle-cover-source-hidden');
+      if (!preservedNodes.has(node)) node.classList.remove('soda-plugin-particle-cover-source-hidden');
     });
+  }
+
+  function setVisualCoverSourceHidden(hidden) {
+    const hiddenClass = 'soda-plugin-particle-cover-source-hidden';
+    const nodes = new Set([visualCoveredImage, visualCoverContainer].filter(Boolean));
+    nodes.forEach(node => node.classList.toggle(hiddenClass, hidden));
   }
 
   function createModePlaceholder() {
@@ -1135,7 +1142,7 @@
     if (!image || !visualStage) {
       const hadParticles = visualStageParticles.length > 0;
       visualStageParticles = [];
-      visualCoveredImage?.classList.remove('soda-plugin-particle-cover-source-hidden');
+      setVisualCoverSourceHidden(false);
       if (hadParticles || visualParticleBuildSignature !== 'empty') {
         debugLog('visual-cover-particles-empty', {
           hasImage: Boolean(image),
@@ -1207,7 +1214,7 @@
       });
       visualParticleBuildSignature = buildSignature;
     }
-    visualCoveredImage?.classList.add('soda-plugin-particle-cover-source-hidden');
+    setVisualCoverSourceHidden(true);
   }
 
   function findPlayingAudio() {
@@ -1349,9 +1356,10 @@
     if (!coverElement) return;
     const coverContainer = coverContainerForElement(coverElement);
     const coverChanged = visualCoveredImage !== coverElement;
-    restoreLegacyVisualCoverNodes(coverElement);
-    if (coverChanged) coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
-    if (coverContainer !== coverElement) {
+    const coverContainerChanged = visualCoverContainer !== coverContainer;
+    restoreLegacyVisualCoverNodes(coverElement, coverContainer);
+    if (coverChanged || coverContainerChanged) {
+      coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
       coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
     }
     const sourceRect = coverElement.getBoundingClientRect();
@@ -1396,6 +1404,7 @@
       const sourceChanged = source !== visualStageImageSource;
       if (sourceChanged) {
         coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
+        if (coverContainer !== coverElement) coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
         visualStageImageSource = source;
         visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
       }
