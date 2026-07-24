@@ -14,6 +14,7 @@ export const runtimeChunks = Object.freeze([
   './runtime/fullscreen-layout.js',
   './runtime/fullscreen-render-effects.js',
   './runtime/visual-renderer.js',
+  './runtime/native-audio-menu.js',
   './runtime/visual-sync-audio.js',
   './runtime/audio-dialog.js',
   './runtime/settings-navigation.js',

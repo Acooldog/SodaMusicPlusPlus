@@ -140,6 +140,8 @@
       '[class*="lyric"]',
       '[class*="Lyrics"]',
       '[class*="lyrics"]',
+      '.scene-mode',
+      '[class*="scene-mode"]',
       '[data-testid*="lyric"]',
       '[data-testid*="lyrics"]',
       '[data-soda-lyrics]',
@@ -148,13 +150,30 @@
     const visible = candidates
       .filter(element => {
         if (!element || element.closest('.bottom-player')) return false;
+        if (element.closest([
+          '.soda-plugin-lyrics-stage-surface',
+          '.soda-plugin-mineradio-stage',
+          '.soda-plugin-mineradio-fullscreen-surface',
+          '.soda-plugin-mineradio-background',
+          '[data-soda-plugin-visual-fullscreen]',
+          '[data-soda-plugin-visual-drawer]',
+          '[data-soda-plugin-visual-trigger]',
+        ].join(', '))) return false;
         const rect = element.getBoundingClientRect();
         const style = window.getComputedStyle(element);
-        return rect.width > 240 && rect.height > 40 && style.display !== 'none' && style.visibility !== 'hidden';
+        const inViewport = rect.bottom > 0 && rect.right > 0
+          && rect.top < window.innerHeight && rect.left < window.innerWidth;
+        return rect.width > 240 && rect.height > 40 && inViewport
+          && style.display !== 'none' && style.visibility !== 'hidden';
       })
       .sort((left, right) => {
         const leftRect = left.getBoundingClientRect();
         const rightRect = right.getBoundingClientRect();
+        const leftClass = String(left.className || '').toLowerCase();
+        const rightClass = String(right.className || '').toLowerCase();
+        const leftPriority = leftClass.includes('lyrics') || leftClass.includes('lyric') ? 2 : 1;
+        const rightPriority = rightClass.includes('lyrics') || rightClass.includes('lyric') ? 2 : 1;
+        if (rightPriority !== leftPriority) return rightPriority - leftPriority;
         return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
       });
     const selected = visible[0];

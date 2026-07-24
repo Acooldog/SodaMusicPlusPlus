@@ -96,6 +96,14 @@
     const height = visualFullscreenCanvasHeight;
     context.clearRect(0, 0, width, height);
     const layout = visualFullscreenLayout(width, height);
+    debugLogThrottled('visual-fullscreen-render', {
+      width,
+      height,
+      progress: Number(visualFullscreenProgress.toFixed(3)),
+      target: visualFullscreenTarget,
+      particleCount: visualStageParticles.length,
+      host: visualStageHostElement?.isConnected ? describeElement(visualStageHostElement) : null,
+    }, 2500, 'visual-fullscreen-render');
     const beat = audioState?.beat || 0;
     const pulse = audioState?.pulse || 0;
     const time = now * 0.001;

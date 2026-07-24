@@ -218,12 +218,23 @@
   animation: soda-plugin-popper-leave 0.1s ease forwards;
 }
 
-.soda-plugin-native-custom-audio-banner {
+.soda-plugin-native-custom-audio-entry {
+  position: relative !important;
+  cursor: pointer !important;
+}
+
+.soda-plugin-native-custom-audio-entry.selected {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+.soda-plugin-native-custom-audio-status {
   display: flex !important;
   align-items: center;
   justify-content: space-between;
   margin: 4px;
   border-radius: 8px;
+  cursor: pointer !important;
+  grid-column: 1 / -1;
   animation: soda-plugin-native-audio-banner-in 180ms ease-out;
 }
 
