@@ -260,6 +260,7 @@
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
+  let visualHiddenCoverNodes = [];
   let visualCoverSourceRect;
   let visualStageFrame;
   let visualStageLastFrame = 0;
@@ -282,7 +283,7 @@
   let visualFullscreenTransitionFrom = 0;
   let visualFullscreenTransitionStartedAt = 0;
   let visualFullscreenFinishTimer;
-  const visualFullscreenTransitionDuration = 760;
+  const visualFullscreenTransitionDuration = 1100;
   const visualRhythmPoints = [
     { seed: 0.17, speed: 0.82, radius: 0.13 },
     { seed: 1.31, speed: -0.67, radius: 0.16 },
@@ -472,9 +473,51 @@
     if (!candidate) return image;
     const imageRect = image.getBoundingClientRect();
     const candidateRect = candidate.getBoundingClientRect();
-    const candidateArea = candidateRect.width * candidateRect.height;
-    const imageArea = imageRect.width * imageRect.height;
-    return candidateArea > 0 && candidateArea <= imageArea * 1.45 ? candidate : image;
+    const isNearCoverSize = candidateRect.width >= imageRect.width * 0.72
+      && candidateRect.width <= imageRect.width * 2.6
+      && candidateRect.height >= imageRect.height * 0.72
+      && candidateRect.height <= imageRect.height * 2.6;
+    return isNearCoverSize ? candidate : image;
+  }
+
+  function hideVisualCoverNodes(host, image, container) {
+    if (!image) return;
+    const imageRect = image.getBoundingClientRect();
+    const nodes = new Set();
+    let current = image;
+    while (current && current !== host && current !== document.body) {
+      const rect = current.getBoundingClientRect();
+      const className = `${current.getAttribute('class') || ''} ${current.tagName || ''}`;
+      const looksLikeCover = /cover|album|image|poster|artwork|avatar|pic/i.test(className);
+      const isNearCoverSize = current === image
+        || current === container
+        || (imageRect.width > 0
+          && imageRect.height > 0
+          && rect.width >= imageRect.width * 0.72
+          && rect.width <= imageRect.width * 2.6
+          && rect.height >= imageRect.height * 0.72
+          && rect.height <= imageRect.height * 2.6);
+      const isBoundedCoverNode = looksLikeCover
+        && imageRect.width > 0
+        && imageRect.height > 0
+        && rect.width <= imageRect.width * 3
+        && rect.height <= imageRect.height * 3;
+      if (isNearCoverSize || isBoundedCoverNode) nodes.add(current);
+      if (current !== image && rect.width > imageRect.width * 3 && rect.height > imageRect.height * 3) break;
+      current = current.parentElement;
+    }
+    visualHiddenCoverNodes.forEach(node => {
+      if (!nodes.has(node)) node.classList.remove('soda-plugin-particle-cover-source-hidden');
+    });
+    nodes.forEach(node => node.classList.add('soda-plugin-particle-cover-source-hidden'));
+    visualHiddenCoverNodes = [...nodes];
+  }
+
+  function restoreVisualCoverNodes() {
+    visualHiddenCoverNodes.forEach(node => {
+      if (node?.classList) node.classList.remove('soda-plugin-particle-cover-source-hidden');
+    });
+    visualHiddenCoverNodes = [];
   }
 
   function createModePlaceholder() {
@@ -803,7 +846,9 @@
     visualFullscreenCanvas.style.width = `${window.innerWidth}px`;
     visualFullscreenCanvas.style.height = `${window.innerHeight}px`;
     visualFullscreenCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (visualFullscreenLayer && visualStageParticles.length) captureVisualFullscreenParticles();
+    if (visualFullscreenLayer && visualStageParticles.length && !visualFullscreenAnimating) {
+      captureVisualFullscreenParticles();
+    }
   }
 
   function ensureVisualFullscreenLayer() {
@@ -848,7 +893,7 @@
   function applyVisualFullscreenProgress(progress) {
     visualFullscreenProgress = Math.max(0, Math.min(1, progress));
     if (visualFullscreenLayer) {
-      visualFullscreenLayer.style.opacity = String(0.12 + visualFullscreenProgress * 0.88);
+      visualFullscreenLayer.style.opacity = String(0.45 + visualFullscreenProgress * 0.55);
       visualFullscreenLayer.style.setProperty('--soda-plugin-fullscreen-progress', String(visualFullscreenProgress));
     }
     if (visualStage) visualStage.style.opacity = String(1 - visualFullscreenProgress);
@@ -873,6 +918,7 @@
       applyVisualFullscreenProgress(1);
       return;
     }
+    requestWindowFullscreen(false);
     document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
       host.classList.remove('soda-plugin-mineradio-fullscreen-host');
       host.style.removeProperty('--soda-plugin-fullscreen-lyrics-opacity');
@@ -891,6 +937,7 @@
       visualFullscreenFinishTimer = undefined;
     }
     visualFullscreenAnimating = false;
+    if (visualFullscreenTarget) requestWindowFullscreen(false);
     visualFullscreenTarget = false;
     visualFullscreenProgress = 0;
     document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
@@ -908,13 +955,13 @@
   function toggleVisualFullscreen() {
     if (visualMode !== visualModeKey || !visibleLyricsHost()) return;
     const target = !visualFullscreenTarget;
-    if (!requestWindowFullscreen(target)) {
+    if (target && !requestWindowFullscreen(true)) {
       showPluginToast('无法调用汽水窗口全屏接口', false);
       return;
     }
     if (target) {
       ensureVisualFullscreenLayer();
-      if (!visualFullscreenParticles.length) captureVisualFullscreenParticles();
+      captureVisualFullscreenParticles();
       if (visualStageImageSource) {
         visualFullscreenLayer.style.setProperty('--soda-plugin-cover-image', `url(${visualStageImageSource})`);
       }
@@ -954,20 +1001,20 @@
     const context = visualFullscreenCanvas.getContext('2d');
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, window.innerWidth, window.innerHeight);
-    context.fillStyle = `rgba(0, 0, 0, ${0.3 + visualFullscreenProgress * 0.34})`;
+    context.fillStyle = `rgba(0, 0, 0, ${0.02 + visualFullscreenProgress * 0.06})`;
     context.fillRect(0, 0, window.innerWidth, window.innerHeight);
     for (const particle of visualFullscreenParticles) {
       const localProgress = Math.max(0, Math.min(1,
         (visualFullscreenProgress - particle.delay) / Math.max(0.001, 1 - particle.delay),
       ));
       const eased = fullscreenEase(localProgress);
-      const directionalWave = Math.sin(localProgress * Math.PI) * (1 - localProgress) * 22;
+      const directionalWave = Math.sin(localProgress * Math.PI) * (1 - localProgress) * 38;
       const x = particle.startX + (particle.targetX - particle.startX) * eased
         + particle.directionX * directionalWave;
       const y = particle.startY + (particle.targetY - particle.startY) * eased
-        + particle.directionY * directionalWave * 0.68;
+        + particle.directionY * directionalWave * 0.78;
       const size = particle.baseSize + (particle.targetSize - particle.baseSize) * eased;
-      const alpha = Math.max(0.08, particle.alpha * (0.28 + eased * 0.72));
+      const alpha = Math.max(0.12, particle.alpha * (0.5 + eased * 0.5));
       context.globalAlpha = Math.min(1, alpha);
       if (visualStageImage) {
         context.drawImage(
@@ -1011,7 +1058,7 @@
     visualStageParticles = [];
     visualStageImage = undefined;
     visualStageImageSource = undefined;
-    if (visualCoverContainer) visualCoverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
+    restoreVisualCoverNodes();
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
     visualCoverContainer = undefined;
@@ -1251,7 +1298,6 @@
         right: sourceRect.right,
         bottom: sourceRect.bottom,
       };
-      visualCoverContainer.classList.add('soda-plugin-particle-cover-source-hidden');
       positionVisualStage(coverContainer);
       resizeVisualStage();
       if (!visualResizeBound) {
@@ -1259,6 +1305,9 @@
         visualResizeBound = true;
       }
     }
+    visualCoveredImage = coverElement;
+    visualCoverContainer = coverContainer;
+    hideVisualCoverNodes(visibleLyricsHost(), coverElement, coverContainer);
     positionVisualStage(coverContainer);
     const source = coverElement.currentSrc
       || coverElement.src
