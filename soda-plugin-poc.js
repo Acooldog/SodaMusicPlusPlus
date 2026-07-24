@@ -1908,6 +1908,12 @@
     if (shouldUseFullscreenParticleDensity()) ensureVisualFullscreenCanvas();
     else stopVisualFullscreenCanvas();
     if (visualStage) visualStage.style.opacity = '1';
+    if (visualStage) {
+      visualStage.classList.toggle(
+        'soda-plugin-mineradio-stage-source-surface',
+        shouldUseFullscreenParticleDensity(),
+      );
+    }
   }
 
   function visualFullscreenLayout(width, height) {
@@ -2217,7 +2223,7 @@
     context.clearRect(0, 0, rect.width, rect.height);
     const audioState = readVisualAudioState(now);
     const rhythmFrame = createVisualRhythmFrame(audioState);
-    if (!shouldUseFullscreenParticleDensity()) for (const particle of visualStageParticles) {
+    for (const particle of visualStageParticles) {
       const localPulse = audioState.playing
         ? (Math.sin(audioState.playbackTime * Math.PI * 4 + particle.phase) + 1) * 0.5
         : 0;

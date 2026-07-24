@@ -826,6 +826,10 @@
   pointer-events: none;
 }
 
+.soda-plugin-mineradio-stage.soda-plugin-mineradio-stage-source-surface {
+  background: linear-gradient(135deg, rgba(9, 16, 22, 0.98), rgba(18, 31, 37, 0.96));
+}
+
 .soda-plugin-mineradio-stage::before {
   position: absolute;
   z-index: 0;
