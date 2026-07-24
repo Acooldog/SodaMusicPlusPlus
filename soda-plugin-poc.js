@@ -44,12 +44,23 @@
   const visualFullscreenIconUrl = 'app://resources/soda-plugin-fullscreen.png';
   const visualShrinkIconUrl = 'app://resources/soda-plugin-shrink.png';
   const visualFullscreenMarker = 'data-soda-plugin-visual-fullscreen';
+  const visualWallpaperDefaultPath = 'E:/SteamLibrary/steamapps/workshop/content/431960/876411152/FirstLove.mp4';
+  const visualWallpaperPreviewPath = 'E:/SteamLibrary/steamapps/workshop/content/431960/876411152/preview.jpg';
   const visualRhythmEffects = [
     { key: 'ripple', label: '\u6c34\u6ce2\u7eb9' },
     { key: 'wave', label: '\u6ce2\u6d6a' },
     { key: 'pulse', label: '\u8109\u51b2' },
     { key: 'vortex', label: '\u65cb\u6da1' },
   ];
+  const visualFullscreenDefaults = {
+    coverX: 0,
+    coverY: 0,
+    lyricFont: 'MiSans, -apple-system, BlinkMacSystemFont, sans-serif',
+    lyricColor: '#ffffff',
+    lyricSize: 42,
+    particleCount: 4096,
+    rhythmEffect: 'ripple',
+  };
 
   // Domain layer: the download record is independent of DOM, bridge protocol and storage.
   function createDownloadRecord(input) {
@@ -267,6 +278,8 @@
   let visualStageCanvasRatio = 0;
   let visualStageImage;
   let visualStageImageSource;
+  let visualBackground;
+  let visualBackgroundSource;
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
@@ -275,8 +288,34 @@
   let visualStageMissingSince;
   let visualStageFrame;
   let visualStageLastFrame = 0;
+  let visualStageHostElement;
+  let visualStageTransitionProbeAt = 0;
   let visualStageParticles = [];
   let visualParticleBuildSignature;
+  let visualParticleDensityFullscreen = false;
+  let visualLyricCanvas;
+  let visualLyricTarget;
+  let visualLyricParticles = [];
+  let visualLyricSignature;
+  let visualLyricStartedAt = 0;
+  let visualLyricProbeAt = 0;
+  let visualFullscreenCanvas;
+  let visualFullscreenParticles = [];
+  let visualFullscreenCanvasWidth = 0;
+  let visualFullscreenCanvasHeight = 0;
+  let visualFullscreenCanvasRatio = 0;
+  let visualFullscreenLyricText = '';
+  let visualFullscreenLyricStartedAt = 0;
+  let visualFullscreenLyricRect;
+  let visualFullscreenLyricOffset = { x: 0, y: 0 };
+  let visualSelectionBox;
+  let visualSelectedElement;
+  let visualSelectedKind;
+  let visualSelectionDrag;
+  let visualSelectionCoverOffset = { x: 0, y: 0 };
+  let visualSelectionLyricOffset = { x: 0, y: 0 };
+  let visualSelectionLyricOriginalTransform;
+  let visualSelectionBound = false;
   let visualAudioContext;
   let visualAudioSource;
   let visualAudioAnalyser;
@@ -295,6 +334,7 @@
   let visualFullscreenTransitionStartedAt = 0;
   let visualFullscreenFinishTimer;
   const visualFullscreenTransitionDuration = 420;
+  const visualFullscreenParticleMultiplier = 2.4;
   const visualStageRerenderGraceMs = 3500;
   const visualRhythmPoints = [
     { seed: 0.17, speed: 0.82, radius: 0.13 },
@@ -365,6 +405,8 @@
       lyricSize: 30,
       particleCount: 2048,
       rhythmEffect: 'ripple',
+      backgroundPath: visualWallpaperDefaultPath,
+      backgroundBlur: 12,
     };
     try {
       const stored = JSON.parse(localStorage.getItem(visualSettingsStorageKey) || '{}');
@@ -380,6 +422,12 @@
         rhythmEffect: visualRhythmEffects.some(effect => effect.key === stored.rhythmEffect)
           ? stored.rhythmEffect
           : defaults.rhythmEffect,
+        backgroundPath: typeof stored.backgroundPath === 'string' && stored.backgroundPath.trim()
+          ? stored.backgroundPath.trim()
+          : defaults.backgroundPath,
+        backgroundBlur: Number.isFinite(Number(stored.backgroundBlur))
+          ? Math.max(0, Math.min(32, Math.round(Number(stored.backgroundBlur))))
+          : defaults.backgroundBlur,
       };
     } catch (_) {
       return defaults;
@@ -390,11 +438,64 @@
     try { localStorage.setItem(visualSettingsStorageKey, JSON.stringify(visualSettings)); } catch (_) {}
   }
 
+  function localPathToFileUrl(path) {
+    const value = String(path || '').trim();
+    if (!value) return '';
+    if (/^(?:file|app|https?):\/\//i.test(value)) return value;
+    return `file:///${value.replace(/\\/g, '/')}`;
+  }
+
+  function stopVisualBackground() {
+    if (!visualBackground) return;
+    visualBackground.pause();
+    visualBackground.removeAttribute('src');
+    visualBackground.load();
+    visualBackground.remove();
+    visualBackground = undefined;
+    visualBackgroundSource = undefined;
+  }
+
+  function syncVisualBackground() {
+    if (visualMode !== visualModeKey) {
+      stopVisualBackground();
+      return;
+    }
+    const source = localPathToFileUrl(visualSettings.backgroundPath);
+    if (!source) {
+      stopVisualBackground();
+      return;
+    }
+    if (!visualBackground) {
+      visualBackground = document.createElement('video');
+      visualBackground.className = 'soda-plugin-mineradio-background';
+      visualBackground.muted = true;
+      visualBackground.loop = true;
+      visualBackground.autoplay = true;
+      visualBackground.playsInline = true;
+      visualBackground.preload = 'auto';
+      visualBackground.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(visualBackground);
+    }
+    visualBackground.style.setProperty('--soda-plugin-background-blur', `${visualSettings.backgroundBlur}px`);
+    visualBackground.poster = localPathToFileUrl(visualWallpaperPreviewPath);
+    if (visualBackgroundSource !== source) {
+      visualBackgroundSource = source;
+      visualBackground.src = source;
+      visualBackground.load();
+      debugLog('visual-background-source', { source });
+    }
+    visualBackground.play().catch(error => {
+      debugLog('visual-background-play-error', { message: String(error?.message || error) });
+    });
+  }
+
   function applyVisualSettings(host) {
     if (!host) return;
-    host.style.setProperty('--soda-plugin-lyrics-color', visualSettings.lyricColor);
-    host.style.setProperty('--soda-plugin-lyrics-font', visualSettings.lyricFont);
-    host.style.setProperty('--soda-plugin-lyrics-size', `${visualSettings.lyricSize}px`);
+    const presentation = visualPresentationSettings();
+    host.style.setProperty('--soda-plugin-lyrics-color', presentation.lyricColor);
+    host.style.setProperty('--soda-plugin-lyrics-font', presentation.lyricFont);
+    host.style.setProperty('--soda-plugin-lyrics-size', `${presentation.lyricSize}px`);
+    syncVisualBackground();
   }
 
   function createVisualSettingRow(labelText, control) {
@@ -414,7 +515,7 @@
   }
 
   function openVisualSettings() {
-    if (!visualDrawer) return;
+    if (!visualDrawer || shouldUseFullscreenParticleDensity()) return;
     visualSettingsOpen = true;
     visualDrawer.card?.classList.add('settings-open');
     visualDrawer.settingsPanel.hidden = false;
@@ -425,14 +526,18 @@
     visualDrawer.lyricSize.value = String(visualSettings.lyricSize);
     visualDrawer.particleCount.value = String(visualSettings.particleCount);
     visualDrawer.rhythmEffect.value = visualSettings.rhythmEffect;
+    visualDrawer.backgroundPath.value = visualSettings.backgroundPath;
+    visualDrawer.backgroundBlur.value = String(visualSettings.backgroundBlur);
   }
 
   function bindVisualSetting(control, key, transform = value => value) {
     const eventName = control.tagName === 'SELECT' ? 'change' : 'input';
     control.addEventListener(eventName, () => {
+      if (shouldUseFullscreenParticleDensity() && key !== 'backgroundPath' && key !== 'backgroundBlur') return;
       visualSettings[key] = transform(control.value);
       saveVisualSettings();
       applyVisualSettings(visibleLyricsHost());
+      if (key === 'backgroundPath' || key === 'backgroundBlur') syncVisualBackground();
       if ((key === 'coverX' || key === 'coverY' || key === 'particleCount') && visualStageImage) {
         buildCoverParticles(visualStageImage);
       }
@@ -760,6 +865,15 @@
       option.textContent = effect.label;
       rhythmEffect.appendChild(option);
     });
+    const backgroundPath = document.createElement('input');
+    backgroundPath.type = 'text';
+    backgroundPath.value = visualSettings.backgroundPath;
+    backgroundPath.spellcheck = false;
+    const backgroundBlur = document.createElement('input');
+    backgroundBlur.type = 'range';
+    backgroundBlur.min = '0';
+    backgroundBlur.max = '32';
+    backgroundBlur.step = '1';
     const done = document.createElement('button');
     done.type = 'button';
     done.className = 'soda-plugin-visual-settings-done';
@@ -775,6 +889,8 @@
     bindVisualSetting(lyricSize, 'lyricSize', Number);
     bindVisualSetting(particleCount, 'particleCount', Number);
     bindVisualSetting(rhythmEffect, 'rhythmEffect');
+    bindVisualSetting(backgroundPath, 'backgroundPath', value => String(value).trim());
+    bindVisualSetting(backgroundBlur, 'backgroundBlur', Number);
     settingsPanel.append(
       settingsTitle,
       coverTitle,
@@ -786,6 +902,8 @@
       createVisualSettingRow('\u5927\u5c0f', lyricSize),
       createVisualSettingRow('\u7c92\u5b50\u6570\u91cf', particleCount),
       createVisualSettingRow('\u5f8b\u52a8\u6548\u679c', rhythmEffect),
+      createVisualSettingRow('\u80cc\u666f\u89c6\u9891', backgroundPath),
+      createVisualSettingRow('\u80cc\u666f\u6a21\u7cca', backgroundBlur),
       done,
     );
     grid.append(nativeCard, card);
@@ -820,6 +938,8 @@
       lyricSize,
       particleCount,
       rhythmEffect,
+      backgroundPath,
+      backgroundBlur,
     };
     visualDrawer.panel.querySelectorAll('[data-soda-plugin-mode-card]').forEach(item => {
       item.classList.toggle('active', item.dataset.sodaPluginModeCard === visualMode);
@@ -920,10 +1040,31 @@
     return clamped * clamped * (3 - 2 * clamped);
   }
 
+  function shouldUseFullscreenParticleDensity() {
+    return visualFullscreenTarget || visualFullscreenProgress > 0.05;
+  }
+
+  function visualPresentationSettings() {
+    return shouldUseFullscreenParticleDensity() ? visualFullscreenDefaults : visualSettings;
+  }
+
+  function syncVisualParticleDensity() {
+    const useFullscreenDensity = shouldUseFullscreenParticleDensity();
+    if (visualParticleDensityFullscreen === useFullscreenDensity) return;
+    visualParticleDensityFullscreen = useFullscreenDensity;
+    if (visualStageImage && visualStage) {
+      visualParticleBuildSignature = undefined;
+      buildCoverParticles(visualStageImage);
+    }
+  }
+
   function applyVisualFullscreenProgress(progress) {
     visualFullscreenProgress = Math.max(0, Math.min(1, progress));
+    syncVisualParticleDensity();
+    syncVisualFullscreenCanvas();
     const host = visibleLyricsHost();
     if (host) {
+      applyVisualSettings(host);
       host.classList.toggle('soda-plugin-mineradio-fullscreen-host', visualFullscreenTarget || visualFullscreenProgress > 0);
       host.style.setProperty('--soda-plugin-fullscreen-scale', String(
         0.96 + visualFullscreenProgress * 0.04,
@@ -965,6 +1106,9 @@
     if (visualFullscreenTarget) requestWindowFullscreen(false);
     visualFullscreenTarget = false;
     visualFullscreenProgress = 0;
+    syncVisualParticleDensity();
+    syncVisualFullscreenCanvas();
+    clearVisualSelection();
     document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
       host.classList.remove('soda-plugin-mineradio-fullscreen-host');
       host.style.removeProperty('--soda-plugin-fullscreen-scale');
@@ -981,7 +1125,9 @@
       showPluginToast('无法调用汽水窗口全屏接口', false);
       return;
     }
+    if (target) closeVisualSettings();
     visualFullscreenTarget = target;
+    syncVisualParticleDensity();
     visualFullscreenTransitionFrom = visualFullscreenProgress;
     visualFullscreenTransitionStartedAt = performance.now();
     visualFullscreenAnimating = true;
@@ -1042,6 +1188,8 @@
 
   function stopVisualStage() {
     clearVisualFullscreenTransition();
+    stopVisualLyricParticles();
+    stopVisualFullscreenCanvas();
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
     visualStageFrame = undefined;
     visualStageLastFrame = 0;
@@ -1053,6 +1201,8 @@
     visualStageImage = undefined;
     visualStageImageSource = undefined;
     visualStageMissingSince = undefined;
+    visualStageHostElement = undefined;
+    visualStageTransitionProbeAt = 0;
     setVisualCoverSourceHidden(false);
     restoreLegacyVisualCoverNodes();
     visualCoveredImage = undefined;
@@ -1077,6 +1227,28 @@
     visualStage.style.top = `${Math.round(rect.top)}px`;
     visualStage.style.width = `${Math.round(rect.width)}px`;
     visualStage.style.height = `${Math.round(rect.height)}px`;
+  }
+
+  function followVisualStageTransition(now) {
+    const coverElement = visualStageCoverElement;
+    if (!coverElement?.isConnected) {
+      if (now - visualStageTransitionProbeAt >= 80) {
+        visualStageTransitionProbeAt = now;
+        syncVisualStage();
+      }
+      return;
+    }
+    positionVisualStage(coverElement);
+    if (now - visualStageTransitionProbeAt < 80) return;
+    const rect = coverElement.getBoundingClientRect();
+    const outsideViewport = rect.bottom < -8
+      || rect.top > window.innerHeight + 8
+      || rect.right < -8
+      || rect.left > window.innerWidth + 8;
+    if (outsideViewport) {
+      visualStageTransitionProbeAt = now;
+      syncVisualStage();
+    }
   }
 
   function syncVisualStageShape(coverElement, coverContainer) {
@@ -1106,7 +1278,14 @@
     }
     const imageWidth = image.naturalWidth || image.width || 1;
     const imageHeight = image.naturalHeight || image.height || 1;
-    const requestedCount = Math.max(256, Math.min(4096, Number(visualSettings.particleCount) || 2048));
+    const presentation = visualPresentationSettings();
+    const configuredParticleCount = Math.max(256, Math.min(4096, Number(presentation.particleCount) || 2048));
+    const requestedCount = Math.max(256, Math.min(
+      8192,
+      Math.round(configuredParticleCount * (
+        visualParticleDensityFullscreen ? visualFullscreenParticleMultiplier : 1
+      )),
+    ));
     const rect = visualStage.getBoundingClientRect();
     const displayRatio = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : 1;
     const sourceRatio = imageWidth / imageHeight;
@@ -1127,8 +1306,8 @@
     const areaHeight = rect.height;
     const originX = (rect.width - areaWidth) * 0.5;
     const originY = (rect.height - areaHeight) * 0.5;
-    const offsetX = rect.width * (visualSettings.coverX / 100);
-    const offsetY = rect.height * (visualSettings.coverY / 100);
+    const offsetX = rect.width * (presentation.coverX / 100);
+    const offsetY = rect.height * (presentation.coverY / 100);
     const stepX = areaWidth / gridX;
     const stepY = areaHeight / gridY;
     const pointSize = Math.max(1.4, Math.min(5.5, Math.min(stepX, stepY) * 0.94));
@@ -1137,6 +1316,10 @@
       const particleY = Math.floor(index / gridX);
       const normalX = (particleX + 0.5) / gridX;
       const normalY = (particleY + 0.5) / gridY;
+      const curveX = normalX * 2 - 1;
+      const curveY = normalY * 2 - 1;
+      const curveDistance = Math.min(1, curveX * curveX * 0.84 + curveY * curveY * 0.84);
+      const depth = Math.sqrt(Math.max(0.1, 1 - curveDistance));
       return {
         baseX: originX + (particleX + 0.5) * stepX + offsetX,
         baseY: originY + (particleY + 0.5) * stepY + offsetY,
@@ -1148,6 +1331,8 @@
         alpha: 0.72 + (index % 7) * 0.035,
         normalX,
         normalY,
+        depth,
+        perspective: 0.76 + depth * 0.3,
         random: ((index * 1664525 + 1013904223) >>> 0) / 4294967296,
         phase: index * 0.63,
       };
@@ -1157,6 +1342,7 @@
       visualStageParticles.length,
       Math.round(rect.width),
       Math.round(rect.height),
+      visualParticleDensityFullscreen ? 'fullscreen' : 'normal',
     ].join(':');
     if (visualParticleBuildSignature !== buildSignature) {
       debugLog('visual-cover-particles-built', {
@@ -1332,14 +1518,15 @@
       + Math.sin(wavePhase * 0.47 + time * 1.2) * 0.28;
     const lift = travelingWave * rhythmFrame.waveHeight;
     const liftScale = Math.max(0, travelingWave) * rhythmFrame.waveHeight * 1.5;
-    if (visualSettings.rhythmEffect === 'wave') {
+    const rhythmEffect = visualPresentationSettings().rhythmEffect;
+    if (rhythmEffect === 'wave') {
       return {
         x: Math.sin(time * 4.6 + particle.normalY * 16 + phase) * 0.18 * strength,
         y: lift * 1.15 + Math.sin(time * 3.8 + particle.normalX * 13 - phase) * 0.1 * strength,
         scale: 0.1 + liftScale + audioState.pulse * 0.18,
       };
     }
-    if (visualSettings.rhythmEffect === 'pulse') {
+    if (rhythmEffect === 'pulse') {
       const pulse = (Math.sin(time * 3.2 + phase) + 1) * 0.5;
       const radial = (0.08 + pulse * 0.16 + audioState.beat * 0.2) * strength;
       return {
@@ -1348,7 +1535,7 @@
         scale: radial * 1.6 + liftScale,
       };
     }
-    if (visualSettings.rhythmEffect === 'vortex') {
+    if (rhythmEffect === 'vortex') {
       const rotation = (0.16 + audioState.beat * 0.28) * strength * (1 - distance * 0.7);
       const radial = Math.sin(time * 2.8 + distance * 18 + phase) * 0.08 * strength;
       return {
@@ -1379,8 +1566,491 @@
     };
   }
 
+  function findActiveVisualLyric(host) {
+    if (!host) return undefined;
+    const candidates = [...host.querySelectorAll(
+      '[class*="lyric"], [class*="lyrics"], .active, [aria-current="true"], [data-active="true"]',
+    )].filter(element => {
+      if (!element || element === host || !element.textContent?.trim()) return false;
+      const className = typeof element.className === 'string' ? element.className.toLowerCase() : '';
+      const isActive = className.includes('active')
+        || element.getAttribute('aria-current') === 'true'
+        || element.getAttribute('data-active') === 'true';
+      const rect = element.getBoundingClientRect();
+      return isActive && rect.width > 80 && rect.height > 16;
+    });
+    return candidates.sort((left, right) => {
+      const leftRect = left.getBoundingClientRect();
+      const rightRect = right.getBoundingClientRect();
+      return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
+    })[0];
+  }
+
+  function stopVisualLyricParticles() {
+    if (visualLyricTarget) visualLyricTarget.classList.remove('soda-plugin-particle-lyric-source');
+    visualLyricTarget = undefined;
+    visualLyricParticles = [];
+    visualLyricSignature = undefined;
+    visualLyricStartedAt = 0;
+    if (visualLyricCanvas) visualLyricCanvas.remove();
+    visualLyricCanvas = undefined;
+  }
+
+  function clearVisualSelection() {
+    if (visualSelectedKind === 'lyric' && visualSelectedElement) {
+      if (visualSelectionLyricOriginalTransform) {
+        visualSelectedElement.style.setProperty('transform', visualSelectionLyricOriginalTransform);
+      } else {
+        visualSelectedElement.style.removeProperty('transform');
+      }
+    }
+    if (visualStage) visualStage.style.removeProperty('transform');
+    visualSelectionDrag = undefined;
+    visualSelectedElement = undefined;
+    visualSelectedKind = undefined;
+    visualSelectionLyricOriginalTransform = undefined;
+    visualSelectionCoverOffset = { x: 0, y: 0 };
+    visualSelectionLyricOffset = { x: 0, y: 0 };
+    visualFullscreenLyricOffset = { x: 0, y: 0 };
+    if (visualSelectionBox) visualSelectionBox.remove();
+    visualSelectionBox = undefined;
+  }
+
+  function selectionContainsPoint(rect, x, y) {
+    return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+  }
+
+  function applyVisualSelectionOffset() {
+    if (visualSelectedKind === 'cover' && visualStage) {
+      visualStage.style.transform = `translate(${visualSelectionCoverOffset.x}px, ${visualSelectionCoverOffset.y}px)`;
+    }
+    if (visualSelectedKind === 'lyric' && visualSelectedElement) {
+      const original = visualSelectionLyricOriginalTransform && visualSelectionLyricOriginalTransform !== 'none'
+        ? `${visualSelectionLyricOriginalTransform} `
+        : '';
+      visualSelectedElement.style.setProperty(
+        'transform',
+        `${original}translate(${visualSelectionLyricOffset.x}px, ${visualSelectionLyricOffset.y}px)`,
+        'important',
+      );
+    }
+    if (visualSelectedKind === 'fullscreen-lyric') {
+      visualFullscreenLyricOffset = {
+        x: visualSelectionLyricOffset.x,
+        y: visualSelectionLyricOffset.y,
+      };
+    }
+  }
+
+  function updateVisualSelectionBox() {
+    if (!visualSelectionBox || !visualSelectedElement?.isConnected) return;
+    const rect = visualSelectedKind === 'fullscreen-lyric'
+      ? visualFullscreenLyricRect
+      : visualSelectedElement.getBoundingClientRect();
+    if (!rect) return;
+    visualSelectionBox.style.left = `${Math.round(rect.left - 6)}px`;
+    visualSelectionBox.style.top = `${Math.round(rect.top - 6)}px`;
+    visualSelectionBox.style.width = `${Math.max(12, Math.round(rect.width + 12))}px`;
+    visualSelectionBox.style.height = `${Math.max(12, Math.round(rect.height + 12))}px`;
+  }
+
+  function selectVisualElement(element, kind) {
+    if (!element) return;
+    if (visualSelectedElement === element && visualSelectedKind === kind) {
+      updateVisualSelectionBox();
+      return;
+    }
+    clearVisualSelection();
+    visualSelectedElement = element;
+    visualSelectedKind = kind;
+    if (kind === 'lyric') {
+      visualSelectionLyricOriginalTransform = element.style.transform;
+    }
+    visualSelectionBox = document.createElement('div');
+    visualSelectionBox.className = 'soda-plugin-visual-selection-box';
+    visualSelectionBox.setAttribute('aria-label', '\u62d6\u52a8\u8c03\u6574\u4f4d\u7f6e');
+    document.body.appendChild(visualSelectionBox);
+    updateVisualSelectionBox();
+  }
+
+  function beginVisualSelectionDrag(event) {
+    if (!visualSelectedElement || !visualSelectedKind) return;
+    event.preventDefault();
+    visualSelectionDrag = {
+      startX: event.clientX,
+      startY: event.clientY,
+      coverX: visualSelectionCoverOffset.x,
+      coverY: visualSelectionCoverOffset.y,
+      lyricX: visualSelectionLyricOffset.x,
+      lyricY: visualSelectionLyricOffset.y,
+    };
+  }
+
+  function handleVisualSelectionPointerDown(event) {
+    if (visualMode !== visualModeKey || !visualFullscreenTarget) return;
+    if (visualSelectionBox?.contains(event.target)) {
+      beginVisualSelectionDrag(event);
+      return;
+    }
+    const x = event.clientX;
+    const y = event.clientY;
+    if (visualFullscreenCanvas && selectionContainsPoint(visualFullscreenLyricRect, x, y)) {
+      selectVisualElement(visualFullscreenCanvas, 'fullscreen-lyric');
+      beginVisualSelectionDrag(event);
+      return;
+    }
+    if (visualStage && selectionContainsPoint(visualStage.getBoundingClientRect(), x, y)) {
+      selectVisualElement(visualStage, 'cover');
+      beginVisualSelectionDrag(event);
+      return;
+    }
+    const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
+    const lyric = findActiveVisualLyric(host);
+    if (lyric && selectionContainsPoint(lyric.getBoundingClientRect(), x, y)) {
+      selectVisualElement(lyric, 'lyric');
+      beginVisualSelectionDrag(event);
+    }
+  }
+
+  function handleVisualSelectionPointerMove(event) {
+    if (!visualSelectionDrag) return;
+    const deltaX = event.clientX - visualSelectionDrag.startX;
+    const deltaY = event.clientY - visualSelectionDrag.startY;
+    if (visualSelectedKind === 'cover') {
+      visualSelectionCoverOffset = {
+        x: visualSelectionDrag.coverX + deltaX,
+        y: visualSelectionDrag.coverY + deltaY,
+      };
+    } else if (visualSelectedKind === 'lyric') {
+      visualSelectionLyricOffset = {
+        x: visualSelectionDrag.lyricX + deltaX,
+        y: visualSelectionDrag.lyricY + deltaY,
+      };
+    }
+    applyVisualSelectionOffset();
+    updateVisualSelectionBox();
+  }
+
+  function handleVisualSelectionPointerUp() {
+    visualSelectionDrag = undefined;
+  }
+
+  function bindVisualSelection() {
+    if (visualSelectionBound) return;
+    visualSelectionBound = true;
+    document.addEventListener('pointerdown', handleVisualSelectionPointerDown, true);
+    window.addEventListener('pointermove', handleVisualSelectionPointerMove);
+    window.addEventListener('pointerup', handleVisualSelectionPointerUp);
+    window.addEventListener('pointercancel', handleVisualSelectionPointerUp);
+  }
+
+  function buildVisualLyricParticles(target) {
+    if (!target) {
+      stopVisualLyricParticles();
+      return;
+    }
+    const rect = target.getBoundingClientRect();
+    const text = target.textContent?.trim() || '';
+    if (!text || !rect.width || !rect.height) {
+      stopVisualLyricParticles();
+      return;
+    }
+    if (visualLyricTarget && visualLyricTarget !== target) {
+      visualLyricTarget.classList.remove('soda-plugin-particle-lyric-source');
+    }
+    const style = window.getComputedStyle(target);
+    const fontSize = Math.max(12, Number.parseFloat(style.fontSize) || visualPresentationSettings().lyricSize);
+    const lineHeight = Math.max(fontSize, Number.parseFloat(style.lineHeight) || fontSize * 1.2);
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
+    const surface = document.createElement('canvas');
+    surface.width = width;
+    surface.height = height;
+    const surfaceContext = surface.getContext('2d');
+    if (!surfaceContext) {
+      stopVisualLyricParticles();
+      return;
+    }
+    const font = style.font && style.font !== 'normal'
+      ? style.font
+      : `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
+    surfaceContext.font = font;
+    surfaceContext.fillStyle = '#fff';
+    surfaceContext.textBaseline = 'top';
+    surfaceContext.textAlign = style.textAlign === 'center' ? 'center' : 'left';
+    const lines = text.split(/\r?\n/).filter(Boolean);
+    const totalHeight = lines.length * lineHeight;
+    const startY = Math.max(0, (height - totalHeight) * 0.5);
+    const textX = surfaceContext.textAlign === 'center' ? width * 0.5 : 0;
+    lines.forEach((line, index) => surfaceContext.fillText(line, textX, startY + index * lineHeight));
+    const pixels = surfaceContext.getImageData(0, 0, width, height).data;
+    const sampleStep = Math.max(2, Math.min(4, Math.round(fontSize / 10)));
+    const particles = [];
+    for (let y = 0; y < height; y += sampleStep) {
+      for (let x = 0; x < width; x += sampleStep) {
+        const alpha = pixels[(y * width + x) * 4 + 3];
+        if (alpha < 72) continue;
+        const random = ((x * 73856093 ^ y * 19349663) >>> 0) / 4294967296;
+        particles.push({
+          x,
+          y,
+          size: sampleStep * (0.55 + random * 0.45),
+          alpha: alpha / 255,
+          delay: (y / Math.max(1, height)) * 0.34 + random * 0.06,
+          phase: random * Math.PI * 2,
+        });
+      }
+    }
+    if (!particles.length) {
+      stopVisualLyricParticles();
+      return;
+    }
+    if (!visualLyricCanvas) {
+      visualLyricCanvas = document.createElement('canvas');
+      visualLyricCanvas.className = 'soda-plugin-mineradio-lyric-particles';
+      visualLyricCanvas.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(visualLyricCanvas);
+    }
+    visualLyricTarget = target;
+    visualLyricTarget.classList.add('soda-plugin-particle-lyric-source');
+    visualLyricParticles = particles;
+    visualLyricSignature = `${text}:${font}:${width}:${height}`;
+    visualLyricStartedAt = performance.now();
+    visualLyricCanvas.width = width;
+    visualLyricCanvas.height = height;
+    debugLog('visual-lyric-particles-built', { count: particles.length, text: text.slice(0, 80) });
+  }
+
+  function updateVisualLyricParticles(now) {
+    if (!visualStage?.isConnected) return;
+    const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
+    if (!host) {
+      stopVisualLyricParticles();
+      return;
+    }
+    if (now - visualLyricProbeAt >= 80) {
+      visualLyricProbeAt = now;
+      const target = findActiveVisualLyric(host);
+      const targetText = target?.textContent?.trim() || '';
+      if (target !== visualLyricTarget || (target && !visualLyricSignature?.startsWith(`${targetText}:`))) {
+        buildVisualLyricParticles(target);
+      }
+    }
+    if (!visualLyricCanvas || !visualLyricTarget?.isConnected || !visualLyricParticles.length) return;
+    const rect = visualLyricTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
+    if (visualLyricCanvas.width !== width || visualLyricCanvas.height !== height) {
+      buildVisualLyricParticles(visualLyricTarget);
+      return;
+    }
+    visualLyricCanvas.style.left = `${Math.round(rect.left)}px`;
+    visualLyricCanvas.style.top = `${Math.round(rect.top)}px`;
+    visualLyricCanvas.style.width = `${width}px`;
+    visualLyricCanvas.style.height = `${height}px`;
+    const context = visualLyricCanvas.getContext('2d');
+    if (!context) return;
+    context.clearRect(0, 0, width, height);
+    const progress = Math.max(0, Math.min(1, (now - visualLyricStartedAt) / 720));
+    const color = visualPresentationSettings().lyricColor;
+    context.fillStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = 6;
+    for (const particle of visualLyricParticles) {
+      const reveal = Math.max(0, Math.min(1, (progress - particle.delay) / 0.58));
+      const easedReveal = reveal * reveal * (3 - 2 * reveal);
+      const fallDistance = Math.max(42, height * 1.35);
+      const fallingOffset = (1 - easedReveal) * fallDistance;
+      const scanDrift = Math.sin(now * 0.008 + particle.phase) * (1 - easedReveal) * 3;
+      const sparkle = Math.max(0, 1 - Math.abs(progress - particle.y / Math.max(1, height) * 0.7) * 7);
+      context.globalAlpha = Math.max(0.08, Math.min(1, particle.alpha * (0.18 + easedReveal * 0.82 + sparkle * 0.28)));
+      context.fillRect(particle.x + scanDrift, particle.y - fallingOffset, particle.size, particle.size);
+    }
+    context.globalAlpha = 1;
+    context.shadowBlur = 0;
+  }
+
+  function ensureVisualFullscreenParticles() {
+    if (visualFullscreenParticles.length) return;
+    visualFullscreenParticles = Array.from({ length: 260 }, (_, index) => ({
+      seed: index * 17.17 + 0.3,
+      lane: ((index * 7919) % 1000) / 1000,
+      phase: ((index * 3571) % 1000) / 1000,
+      depth: ((index * 1879) % 1000) / 1000,
+      size: 0.7 + ((index * 2377) % 1000) / 1000 * 1.6,
+    }));
+  }
+
+  function ensureVisualFullscreenCanvas() {
+    if (!visualFullscreenCanvas) {
+      visualFullscreenCanvas = document.createElement('canvas');
+      visualFullscreenCanvas.className = 'soda-plugin-mineradio-fullscreen-canvas';
+      visualFullscreenCanvas.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(visualFullscreenCanvas);
+    }
+    ensureVisualFullscreenParticles();
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    const width = Math.max(1, Math.round(window.innerWidth));
+    const height = Math.max(1, Math.round(window.innerHeight));
+    const pixelWidth = Math.max(1, Math.floor(width * ratio));
+    const pixelHeight = Math.max(1, Math.floor(height * ratio));
+    if (visualFullscreenCanvasWidth !== width
+      || visualFullscreenCanvasHeight !== height
+      || visualFullscreenCanvasRatio !== ratio
+      || visualFullscreenCanvas.width !== pixelWidth
+      || visualFullscreenCanvas.height !== pixelHeight) {
+      visualFullscreenCanvas.width = pixelWidth;
+      visualFullscreenCanvas.height = pixelHeight;
+      visualFullscreenCanvas.style.width = `${width}px`;
+      visualFullscreenCanvas.style.height = `${height}px`;
+      visualFullscreenCanvasWidth = width;
+      visualFullscreenCanvasHeight = height;
+      visualFullscreenCanvasRatio = ratio;
+      visualFullscreenCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+    visualFullscreenCanvas.style.opacity = String(Math.max(0, Math.min(1, visualFullscreenProgress)));
+    return visualFullscreenCanvas;
+  }
+
+  function stopVisualFullscreenCanvas() {
+    if (visualFullscreenCanvas) visualFullscreenCanvas.remove();
+    visualFullscreenCanvas = undefined;
+    visualFullscreenCanvasWidth = 0;
+    visualFullscreenCanvasHeight = 0;
+    visualFullscreenCanvasRatio = 0;
+    visualFullscreenLyricText = '';
+    visualFullscreenLyricStartedAt = 0;
+    visualFullscreenLyricRect = undefined;
+  }
+
+  function syncVisualFullscreenCanvas() {
+    if (shouldUseFullscreenParticleDensity()) ensureVisualFullscreenCanvas();
+    else stopVisualFullscreenCanvas();
+    if (visualStage) {
+      visualStage.style.opacity = shouldUseFullscreenParticleDensity() ? '0' : '1';
+    }
+    if (visualLyricCanvas) {
+      visualLyricCanvas.style.opacity = shouldUseFullscreenParticleDensity() ? '0' : '1';
+    }
+  }
+
+  function drawVisualFullscreenMineradio(now, audioState) {
+    if (!shouldUseFullscreenParticleDensity()) return;
+    const canvas = ensureVisualFullscreenCanvas();
+    const context = canvas?.getContext('2d');
+    if (!context) return;
+    const width = visualFullscreenCanvasWidth;
+    const height = visualFullscreenCanvasHeight;
+    context.clearRect(0, 0, width, height);
+    const beat = audioState?.beat || 0;
+    const pulse = audioState?.pulse || 0;
+    const glow = Math.min(1.2, 0.18 + beat * 0.52 + pulse * 0.42);
+    const centerX = width * 0.5;
+    const centerY = height * 0.5;
+    const ambient = context.createRadialGradient(centerX, centerY, 0, centerX, centerY, Math.max(width, height) * 0.62);
+    ambient.addColorStop(0, `rgba(156, 255, 223, ${0.06 + glow * 0.04})`);
+    ambient.addColorStop(0.48, 'rgba(20, 40, 46, 0.035)');
+    ambient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    context.fillStyle = ambient;
+    context.fillRect(0, 0, width, height);
+    context.globalCompositeOperation = 'lighter';
+    for (const particle of visualFullscreenParticles) {
+      const lane = Math.floor(particle.lane * 5);
+      const local = (particle.lane * 5) % 1;
+      const flow = (particle.phase + now * (0.018 + particle.depth * 0.03 + (audioState?.bass || 0) * 0.012)) % 1;
+      const edge = Math.sin(Math.PI * flow);
+      const x = centerX + (flow - 0.5) * width * (1.06 + particle.depth * 0.22);
+      const curve = Math.sin(flow * Math.PI * (1.8 + particle.depth * 0.6) + particle.seed + now * 0.32);
+      const y = centerY
+        + (lane - 2) * height * 0.12
+        + curve * height * (0.09 + particle.depth * 0.11)
+        + (local - 0.5) * height * 0.12
+        + Math.sin(now * (0.42 + particle.depth * 0.32) + particle.seed) * (4 + beat * 10);
+      const size = Math.max(0.8, particle.size * (0.72 + edge * 1.22 + beat * 0.62));
+      context.globalAlpha = 0.08 + edge * 0.2 + particle.depth * 0.12;
+      context.fillStyle = particle.depth > 0.52 ? '#f6fdff' : '#9cffdf';
+      context.fillRect(x, y, size, size);
+    }
+    context.globalCompositeOperation = 'source-over';
+    const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
+    const activeLyric = findActiveVisualLyric(host);
+    const text = activeLyric?.textContent?.trim() || visualLyricTarget?.textContent?.trim() || lastPlayable?.title || 'Mineradio';
+    if (text !== visualFullscreenLyricText) {
+      visualFullscreenLyricText = text;
+      visualFullscreenLyricStartedAt = now;
+    }
+    const intro = Math.max(0, Math.min(1, (now - visualFullscreenLyricStartedAt) / 720));
+    const easedIntro = intro * intro * (3 - 2 * intro);
+    let fontSize = visualFullscreenDefaults.lyricSize;
+    context.font = `900 ${fontSize}px ${visualFullscreenDefaults.lyricFont}`;
+    const maxTextWidth = Math.min(width * 0.78, 1040);
+    const measuredWidth = context.measureText(text).width;
+    if (measuredWidth > maxTextWidth) {
+      fontSize = Math.max(28, fontSize * maxTextWidth / measuredWidth);
+      context.font = `900 ${fontSize}px ${visualFullscreenDefaults.lyricFont}`;
+    }
+    const textX = centerX + visualFullscreenLyricOffset.x;
+    const textY = centerY + height * 0.02 + (1 - easedIntro) * 34 + visualFullscreenLyricOffset.y;
+    const renderedTextWidth = context.measureText(text).width;
+    visualFullscreenLyricRect = {
+      left: textX - renderedTextWidth * 0.5 - 18,
+      top: textY - fontSize * 0.62 - 18,
+      width: renderedTextWidth + 36,
+      height: fontSize * 1.24 + 36,
+      right: textX + renderedTextWidth * 0.5 + 18,
+      bottom: textY + fontSize * 0.62 + 18,
+    };
+    const textGradient = context.createLinearGradient(textX - width * 0.35, 0, textX + width * 0.35, 0);
+    const sweep = (now - visualFullscreenLyricStartedAt) / 2200;
+    textGradient.addColorStop(0, '#f6fdff');
+    textGradient.addColorStop(Math.max(0.01, Math.min(0.92, sweep - 0.08)), '#f6fdff');
+    textGradient.addColorStop(Math.max(0.02, Math.min(0.97, sweep)), '#fff0b8');
+    textGradient.addColorStop(Math.min(0.99, Math.max(0.03, sweep + 0.12)), '#9cffdf');
+    textGradient.addColorStop(1, '#f6fdff');
+    context.save();
+    context.globalAlpha = 0.72 + easedIntro * 0.28;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.font = `900 ${fontSize}px ${visualFullscreenDefaults.lyricFont}`;
+    context.fillStyle = textGradient;
+    context.shadowColor = 'rgba(156, 255, 223, 0.42)';
+    context.shadowBlur = 24 + glow * 18;
+    context.fillText(text, textX, textY);
+    context.shadowBlur = 6;
+    context.globalAlpha = 0.92;
+    context.fillText(text, textX, textY);
+    context.restore();
+    if (visualLyricParticles.length) {
+      const sourceWidth = Math.max(1, visualLyricTarget?.getBoundingClientRect().width || measuredWidth);
+      const sourceHeight = Math.max(1, visualLyricTarget?.getBoundingClientRect().height || fontSize);
+      const glyphScale = Math.min(2.1, Math.max(0.8, fontSize / visualFullscreenDefaults.lyricSize));
+      const glyphLeft = textX - sourceWidth * glyphScale * 0.5;
+      const glyphTop = textY - sourceHeight * glyphScale * 0.5;
+      const scanProgress = Math.max(0, Math.min(1, (now - visualLyricStartedAt) / 720));
+      context.fillStyle = '#f6fdff';
+      context.shadowColor = '#9cffdf';
+      context.shadowBlur = 7;
+      for (const particle of visualLyricParticles) {
+        const reveal = Math.max(0, Math.min(1, (scanProgress - particle.delay) / 0.58));
+        const eased = reveal * reveal * (3 - 2 * reveal);
+        const fallingOffset = (1 - eased) * sourceHeight * glyphScale * 1.35;
+        context.globalAlpha = Math.max(0.08, particle.alpha * (0.16 + eased * 0.84));
+        context.fillRect(
+          glyphLeft + particle.x * glyphScale,
+          glyphTop + particle.y * glyphScale - fallingOffset,
+          Math.max(1, particle.size * glyphScale),
+          Math.max(1, particle.size * glyphScale),
+        );
+      }
+      context.globalAlpha = 1;
+      context.shadowBlur = 0;
+    }
+  }
+
   function drawVisualParticles(now) {
     if (!visualStageCanvas || !visualStage?.isConnected) return;
+    followVisualStageTransition(now);
     const rect = visualStage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     if (now - visualStageLastFrame < 33) {
@@ -1393,7 +2063,7 @@
     context.clearRect(0, 0, rect.width, rect.height);
     const audioState = readVisualAudioState(now);
     const rhythmFrame = createVisualRhythmFrame(audioState);
-    for (const particle of visualStageParticles) {
+    if (!shouldUseFullscreenParticleDensity()) for (const particle of visualStageParticles) {
       const localPulse = audioState.playing
         ? (Math.sin(audioState.playbackTime * Math.PI * 4 + particle.phase) + 1) * 0.5
         : 0;
@@ -1403,11 +2073,15 @@
       const lift = audioState.playing
         ? (0.025 + audioState.beat * 0.14) * (1 - particle.normalY) * (0.8 + particle.random * 0.4)
         : 0;
-      const x = particle.baseX + motion.x * rect.width + driftX;
-      const y = particle.baseY + motion.y * rect.height - lift * rect.height + driftY;
+      const centerX = rect.width * 0.5;
+      const centerY = rect.height * 0.5;
+      const perspectiveX = centerX + (particle.baseX - centerX) * particle.perspective;
+      const perspectiveY = centerY + (particle.baseY - centerY) * particle.perspective;
+      const x = perspectiveX + motion.x * rect.width + driftX;
+      const y = perspectiveY + motion.y * rect.height - lift * rect.height + driftY;
       const pulse = 0.84 + localPulse * 0.16 + motion.scale * 0.42;
-      const size = particle.baseSize * (0.94 + localPulse * 0.08 + motion.scale);
-      context.globalAlpha = Math.max(0.18, Math.min(1, particle.alpha * pulse));
+      const size = particle.baseSize * (0.68 + particle.depth * 0.5 + localPulse * 0.08 + motion.scale);
+      context.globalAlpha = Math.max(0.12, Math.min(1, particle.alpha * pulse * (0.72 + particle.depth * 0.28)));
       if (visualStageImage) {
         context.drawImage(
           visualStageImage,
@@ -1427,6 +2101,8 @@
     }
     context.globalAlpha = 1;
     updateVisualFullscreenTransition(now);
+    updateVisualLyricParticles(now);
+    drawVisualFullscreenMineradio(now, audioState);
     visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
 
@@ -1535,10 +2211,12 @@
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
     if (visualMode !== visualModeKey) {
+      stopVisualBackground();
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
       return;
     }
+    syncVisualBackground();
     if (!host || !coverElement) {
       const now = performance.now();
       if (visualStage?.isConnected && visualStageMissingSince === undefined) {
@@ -1560,6 +2238,7 @@
     }
     visualStageMissingSince = undefined;
     host.classList.add('soda-plugin-mineradio-host');
+    visualStageHostElement = host;
     startVisualStage(coverElement);
     if (visualDrawer) {
       const rect = host.getBoundingClientRect();
@@ -3046,6 +3725,7 @@
     if (boundPageHooks) return;
     boundPageHooks = true;
     document.addEventListener('click', capturePlayable, true);
+    bindVisualSelection();
     window.setInterval(syncDownloadMenu, 350);
   }
 
