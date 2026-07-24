@@ -285,6 +285,7 @@
   let visualAudioUnavailable = false;
   let visualAudioPreviousSpectrum;
   let visualAudioPreviousEnergy = 0;
+  let visualAudioPulse = 0;
   let visualResizeBound = false;
   let visualFullscreenButton;
   let visualFullscreenProgress = 0;
@@ -1197,6 +1198,7 @@
       visualAudioElement = audio;
       visualAudioPreviousSpectrum = undefined;
       visualAudioPreviousEnergy = 0;
+      visualAudioPulse = 0;
       debugLog('visual-audio-analyser-ready', { fftSize: visualAudioAnalyser.fftSize });
       if (visualAudioContext.state === 'suspended') visualAudioContext.resume().catch(() => {});
       return visualAudioAnalyser;
@@ -1221,9 +1223,12 @@
       for (const sample of visualAudioData) maximum = Math.max(maximum, sample / 255);
       let total = 0;
       let bassTotal = 0;
+      let midTotal = 0;
+      let trebleTotal = 0;
       let spectralFlux = 0;
       let bassFlux = 0;
-      const bassBins = Math.max(2, Math.floor(visualAudioData.length * 0.14));
+      const bassBins = Math.max(4, Math.floor(visualAudioData.length * 0.18));
+      const midEnd = Math.max(bassBins + 1, Math.floor(visualAudioData.length * 0.58));
       for (let index = 0; index < visualAudioData.length; index += 1) {
         const rawValue = visualAudioData[index] / 255;
         const value = maximum > 0.001 ? rawValue / maximum : 0;
@@ -1233,32 +1238,58 @@
         if (index < bassBins) {
           bassTotal += value;
           bassFlux += delta;
+        } else if (index < midEnd) {
+          midTotal += value;
+        } else {
+          trebleTotal += value;
         }
         visualAudioPreviousSpectrum[index] = value;
       }
       const level = total / Math.max(1, visualAudioData.length);
       const bass = bassTotal / bassBins;
+      const mid = midTotal / Math.max(1, midEnd - bassBins);
+      const treble = trebleTotal / Math.max(1, visualAudioData.length - midEnd);
       const flux = spectralFlux / Math.max(1, visualAudioData.length);
       const lowFlux = bassFlux / bassBins;
       const energyDelta = level - visualAudioPreviousEnergy;
       visualAudioPreviousEnergy = visualAudioPreviousEnergy * 0.82 + level * 0.18;
       const onset = Math.max(0, Math.min(1, flux * 8 + lowFlux * 5.5));
       const beat = Math.max(0, Math.min(1, onset * 0.82 + Math.max(0, energyDelta) * 5.5));
-      const activity = Math.max(0, Math.min(1, 0.3 + level * 0.5 + bass * 0.28 + beat * 0.72));
-      return { playbackTime, playing, level: activity, bass, beat, onset, analysed: true };
+      const pulseInput = Math.min(1, onset * 1.55 + Math.max(0, energyDelta) * 8.5 + bass * 0.16);
+      visualAudioPulse = Math.max(visualAudioPulse * 0.86, pulseInput);
+      const activity = Math.max(0, Math.min(1,
+        0.28 + level * 0.48 + bass * 0.24 + beat * 0.5 + visualAudioPulse * 0.3,
+      ));
+      return {
+        playbackTime,
+        playing,
+        level: activity,
+        bass,
+        mid,
+        treble,
+        beat,
+        onset,
+        pulse: visualAudioPulse,
+        analysed: true,
+      };
     }
     if (!playing) {
       visualAudioPreviousEnergy = 0;
       visualAudioPreviousSpectrum = undefined;
+      visualAudioPulse = 0;
     }
     const fallbackBeat = playing ? (Math.sin(playbackTime * Math.PI * 4) + 1) * 0.5 : 0;
+    const fallbackPulse = playing ? 0.58 + fallbackBeat * 0.42 : 0;
     return {
       playbackTime,
       playing,
       level: playing ? 0.48 + fallbackBeat * 0.32 : 0,
       bass: playing ? 0.42 + fallbackBeat * 0.28 : 0,
+      mid: playing ? 0.48 + fallbackBeat * 0.2 : 0,
+      treble: playing ? 0.36 + fallbackBeat * 0.16 : 0,
       beat: playing ? 0.35 + fallbackBeat * 0.65 : 0,
       onset: playing ? fallbackBeat : 0,
+      pulse: fallbackPulse,
       analysed: false,
     };
   }
@@ -1267,9 +1298,13 @@
     const strength = Math.max(0.55, Math.min(1.9,
       0.42 + audioState.level * 0.58 + audioState.beat * 1.2,
     ));
+    const waveHeight = Math.max(0.16, Math.min(0.42,
+      0.12 + audioState.level * 0.08 + audioState.bass * 0.08 + audioState.pulse * 0.26,
+    ));
     return {
       time: audioState.playbackTime,
       strength,
+      waveHeight,
       points: visualRhythmPoints.map(point => {
         const pointTime = audioState.playbackTime * point.speed + point.seed;
         return {
@@ -1291,11 +1326,17 @@
     const strength = rhythmFrame.strength;
     const time = rhythmFrame.time;
     const phase = particle.phase * 0.04;
+    const wavePhase = time * (3.4 + audioState.bass * 1.8)
+      + particle.normalX * Math.PI * 5.5;
+    const travelingWave = Math.sin(wavePhase) * 0.72
+      + Math.sin(wavePhase * 0.47 + time * 1.2) * 0.28;
+    const lift = travelingWave * rhythmFrame.waveHeight;
+    const liftScale = Math.max(0, travelingWave) * rhythmFrame.waveHeight * 1.5;
     if (visualSettings.rhythmEffect === 'wave') {
       return {
         x: Math.sin(time * 4.6 + particle.normalY * 16 + phase) * 0.18 * strength,
-        y: Math.sin(time * 3.8 + particle.normalX * 13 - phase) * 0.28 * strength,
-        scale: (0.08 + audioState.onset * 0.22) * (0.5 + particle.random * 0.5),
+        y: lift * 1.15 + Math.sin(time * 3.8 + particle.normalX * 13 - phase) * 0.1 * strength,
+        scale: 0.1 + liftScale + audioState.pulse * 0.18,
       };
     }
     if (visualSettings.rhythmEffect === 'pulse') {
@@ -1303,8 +1344,8 @@
       const radial = (0.08 + pulse * 0.16 + audioState.beat * 0.2) * strength;
       return {
         x: x * radial,
-        y: y * radial,
-        scale: radial * 1.6,
+        y: y * radial + lift * 0.88,
+        scale: radial * 1.6 + liftScale,
       };
     }
     if (visualSettings.rhythmEffect === 'vortex') {
@@ -1312,8 +1353,8 @@
       const radial = Math.sin(time * 2.8 + distance * 18 + phase) * 0.08 * strength;
       return {
         x: -y * rotation + (x / safeDistance) * radial,
-        y: x * rotation + (y / safeDistance) * radial,
-        scale: (0.08 + audioState.beat * 0.22) * (1 - distance * 0.45),
+        y: x * rotation + (y / safeDistance) * radial + lift * 0.82,
+        scale: (0.08 + audioState.beat * 0.22) * (1 - distance * 0.45) + liftScale,
       };
     }
     const ring = Math.sin(distance * 34 - time * 7.2 + phase);
@@ -1332,8 +1373,9 @@
     }
     return {
       x: rippleX,
-      y: rippleY,
-      scale: (0.1 + audioState.beat * 0.26) * (1 - distance * 0.42),
+      y: rippleY + lift,
+      scale: (0.1 + audioState.beat * 0.26) * (1 - distance * 0.42)
+        + liftScale,
     };
   }
 
