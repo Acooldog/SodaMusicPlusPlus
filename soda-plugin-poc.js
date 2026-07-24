@@ -260,6 +260,7 @@
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
+  let visualCoverSourceRect;
   let visualStageFrame;
   let visualStageLastFrame = 0;
   let visualStageParticles = [];
@@ -437,6 +438,9 @@
   }
 
   function visibleCoverElement(host) {
+    const cachedCover = visualCoverContainer?.classList.contains('soda-plugin-particle-cover-source-hidden')
+      ? (visualCoverContainer.querySelector('img[src], img[currentSrc]') || visualCoveredImage)
+      : undefined;
     const candidates = [...document.querySelectorAll('img[src], img[currentSrc]')]
       .filter(element => {
         if (!element || element.closest('.bottom-player') || element.closest(`[${visualDrawerMarker}]`)) return false;
@@ -450,7 +454,7 @@
           && style.display !== 'none'
           && (style.visibility !== 'hidden' || element === visualCoveredImage);
       });
-    if (!candidates.length) return undefined;
+    if (!candidates.length) return cachedCover;
     return candidates.sort((left, right) => {
       const leftRect = left.getBoundingClientRect();
       const rightRect = right.getBoundingClientRect();
@@ -765,6 +769,31 @@
       : '进入全屏歌词舞台';
   }
 
+  function requestWindowFullscreen(enabled) {
+    const transport = window.transportPort;
+    if (!transport || typeof transport.sendTransport !== 'function') {
+      debugLog('window-fullscreen-unavailable', { enabled, reason: 'transportPort is not ready' });
+      return false;
+    }
+    const requestId = `qishui-window-fullscreen-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      transport.sendTransport({
+        type: 'method.invoke',
+        fromWorkerId: 'rendererMain',
+        toServiceId: 'window',
+        methodName: 'setFullscreen',
+        requestId,
+        arguments: ['main', Boolean(enabled)],
+        callbacks: {},
+      });
+      debugLog('window-fullscreen-request', { enabled: Boolean(enabled), requestId });
+      return true;
+    } catch (error) {
+      debugLog('window-fullscreen-error', { enabled, message: String(error?.message || error) });
+      return false;
+    }
+  }
+
   function resizeVisualFullscreenCanvas() {
     if (!visualFullscreenCanvas) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -870,6 +899,10 @@
   function toggleVisualFullscreen() {
     if (visualMode !== visualModeKey || !visibleLyricsHost()) return;
     const target = !visualFullscreenTarget;
+    if (!requestWindowFullscreen(target)) {
+      showPluginToast('无法调用汽水窗口全屏接口', false);
+      return;
+    }
     if (target) {
       ensureVisualFullscreenLayer();
       if (!visualFullscreenParticles.length) captureVisualFullscreenParticles();
@@ -967,6 +1000,7 @@
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
     visualCoverContainer = undefined;
+    visualCoverSourceRect = undefined;
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
@@ -978,7 +1012,9 @@
 
   function positionVisualStage(coverElement) {
     if (!visualStage || !coverElement) return;
-    const rect = coverElement.getBoundingClientRect();
+    const measuredRect = coverElement.getBoundingClientRect();
+    const rect = measuredRect.width && measuredRect.height ? measuredRect : visualCoverSourceRect;
+    if (!rect?.width || !rect?.height) return;
     visualStage.style.left = `${Math.round(rect.left)}px`;
     visualStage.style.top = `${Math.round(rect.top)}px`;
     visualStage.style.width = `${Math.round(rect.width)}px`;
@@ -1167,6 +1203,7 @@
     if (!coverElement) return;
     const coverContainer = coverContainerForElement(coverElement);
     if (!visualStage || visualStageCoverElement !== coverContainer) {
+      const sourceRect = coverContainer.getBoundingClientRect();
       stopVisualStage();
       visualStage = document.createElement('div');
       visualStage.className = 'soda-plugin-mineradio-stage';
@@ -1179,6 +1216,14 @@
       visualStageCoverElement = coverContainer;
       visualCoveredImage = coverElement;
       visualCoverContainer = coverContainer;
+      visualCoverSourceRect = {
+        left: sourceRect.left,
+        top: sourceRect.top,
+        width: sourceRect.width,
+        height: sourceRect.height,
+        right: sourceRect.right,
+        bottom: sourceRect.bottom,
+      };
       visualCoverContainer.classList.add('soda-plugin-particle-cover-source-hidden');
       positionVisualStage(coverContainer);
       resizeVisualStage();

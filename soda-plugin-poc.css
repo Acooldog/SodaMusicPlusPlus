@@ -891,7 +891,7 @@
 }
 
 .soda-plugin-particle-cover-source-hidden {
-  visibility: hidden !important;
+  display: none !important;
 }
 
 .soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
