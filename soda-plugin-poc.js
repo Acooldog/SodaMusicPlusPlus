@@ -256,6 +256,9 @@
   let visualSettingsOpen = false;
   let visualStage;
   let visualStageCanvas;
+  let visualStageCanvasWidth = 0;
+  let visualStageCanvasHeight = 0;
+  let visualStageCanvasRatio = 0;
   let visualStageImage;
   let visualStageImageSource;
   let visualStageCoverElement;
@@ -278,6 +281,9 @@
   let visualFullscreenButton;
   let visualFullscreenLayer;
   let visualFullscreenCanvas;
+  let visualFullscreenCanvasWidth = 0;
+  let visualFullscreenCanvasHeight = 0;
+  let visualFullscreenCanvasRatio = 0;
   let visualFullscreenParticles = [];
   let visualFullscreenProgress = 0;
   let visualFullscreenTarget = false;
@@ -834,11 +840,25 @@
   function resizeVisualFullscreenCanvas() {
     if (!visualFullscreenCanvas) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-    visualFullscreenCanvas.width = Math.max(1, Math.floor(window.innerWidth * ratio));
-    visualFullscreenCanvas.height = Math.max(1, Math.floor(window.innerHeight * ratio));
-    visualFullscreenCanvas.style.width = `${window.innerWidth}px`;
-    visualFullscreenCanvas.style.height = `${window.innerHeight}px`;
-    visualFullscreenCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    const width = Math.max(1, Math.round(window.innerWidth));
+    const height = Math.max(1, Math.round(window.innerHeight));
+    const pixelWidth = Math.max(1, Math.floor(width * ratio));
+    const pixelHeight = Math.max(1, Math.floor(height * ratio));
+    const resized = visualFullscreenCanvasWidth !== width
+      || visualFullscreenCanvasHeight !== height
+      || visualFullscreenCanvasRatio !== ratio
+      || visualFullscreenCanvas.width !== pixelWidth
+      || visualFullscreenCanvas.height !== pixelHeight;
+    visualFullscreenCanvas.style.width = `${width}px`;
+    visualFullscreenCanvas.style.height = `${height}px`;
+    if (resized) {
+      visualFullscreenCanvas.width = pixelWidth;
+      visualFullscreenCanvas.height = pixelHeight;
+      visualFullscreenCanvasWidth = width;
+      visualFullscreenCanvasHeight = height;
+      visualFullscreenCanvasRatio = ratio;
+      visualFullscreenCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
     if (visualFullscreenLayer && visualStageParticles.length && !visualFullscreenAnimating) {
       captureVisualFullscreenParticles();
     }
@@ -1036,13 +1056,27 @@
     if (visualStageCoverElement?.isConnected) positionVisualStage(visualStageCoverElement);
     const rect = visualStage.getBoundingClientRect();
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-    visualStageCanvas.width = Math.max(1, Math.floor(rect.width * ratio));
-    visualStageCanvas.height = Math.max(1, Math.floor(rect.height * ratio));
-    visualStageCanvas.style.width = `${rect.width}px`;
-    visualStageCanvas.style.height = `${rect.height}px`;
-    visualStageCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    const width = Math.max(1, Math.round(rect.width));
+    const height = Math.max(1, Math.round(rect.height));
+    const pixelWidth = Math.max(1, Math.floor(width * ratio));
+    const pixelHeight = Math.max(1, Math.floor(height * ratio));
+    const resized = visualStageCanvasWidth !== width
+      || visualStageCanvasHeight !== height
+      || visualStageCanvasRatio !== ratio
+      || visualStageCanvas.width !== pixelWidth
+      || visualStageCanvas.height !== pixelHeight;
+    visualStageCanvas.style.width = `${width}px`;
+    visualStageCanvas.style.height = `${height}px`;
+    if (resized) {
+      visualStageCanvas.width = pixelWidth;
+      visualStageCanvas.height = pixelHeight;
+      visualStageCanvasWidth = width;
+      visualStageCanvasHeight = height;
+      visualStageCanvasRatio = ratio;
+      visualStageCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
     resizeVisualFullscreenCanvas();
-    if (visualStageImage) buildCoverParticles(visualStageImage);
+    if (resized && visualStageImage) buildCoverParticles(visualStageImage);
   }
 
   function stopVisualStage() {
@@ -1052,6 +1086,9 @@
     visualStageLastFrame = 0;
     visualStageParticles = [];
     visualParticleBuildSignature = undefined;
+    visualStageCanvasWidth = 0;
+    visualStageCanvasHeight = 0;
+    visualStageCanvasRatio = 0;
     visualStageImage = undefined;
     visualStageImageSource = undefined;
     visualStageMissingSince = undefined;
@@ -1063,6 +1100,9 @@
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
+    visualFullscreenCanvasWidth = 0;
+    visualFullscreenCanvasHeight = 0;
+    visualFullscreenCanvasRatio = 0;
     if (visualResizeBound) {
       window.removeEventListener('resize', resizeVisualStage);
       visualResizeBound = false;
@@ -1078,6 +1118,17 @@
     visualStage.style.top = `${Math.round(rect.top)}px`;
     visualStage.style.width = `${Math.round(rect.width)}px`;
     visualStage.style.height = `${Math.round(rect.height)}px`;
+  }
+
+  function syncVisualStageShape(coverElement, coverContainer) {
+    if (!visualStage || !coverElement) return;
+    const imageStyle = window.getComputedStyle(coverElement);
+    const containerStyle = coverContainer ? window.getComputedStyle(coverContainer) : undefined;
+    const imageRadius = imageStyle.borderRadius;
+    const containerRadius = containerStyle?.borderRadius;
+    visualStage.style.borderRadius = imageRadius && imageRadius !== '0px'
+      ? imageRadius
+      : (containerRadius || '0px');
   }
 
   function buildCoverParticles(image) {
@@ -1112,8 +1163,8 @@
     }
     const gridX = Math.max(8, Math.round(Math.sqrt(requestedCount * displayRatio)));
     const gridY = Math.max(8, Math.round(gridX / displayRatio));
-    const areaWidth = Math.min(rect.width * 0.9, rect.height * displayRatio * 0.9);
-    const areaHeight = areaWidth / displayRatio;
+    const areaWidth = rect.width;
+    const areaHeight = rect.height;
     const originX = (rect.width - areaWidth) * 0.5;
     const originY = (rect.height - areaHeight) * 0.5;
     const offsetX = rect.width * (visualSettings.coverX / 100);
@@ -1298,7 +1349,7 @@
     restoreLegacyVisualCoverNodes();
     coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
     coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
-    const sourceRect = coverContainer.getBoundingClientRect();
+    const sourceRect = coverElement.getBoundingClientRect();
     if (!visualStage) {
       visualStage = document.createElement('div');
       visualStage.className = 'soda-plugin-mineradio-stage';
@@ -1309,8 +1360,8 @@
       visualStage.appendChild(visualStageCanvas);
       document.body.appendChild(visualStage);
     }
-    if (visualStageCoverElement !== coverContainer) {
-      visualStageCoverElement = coverContainer;
+    if (visualStageCoverElement !== coverElement) {
+      visualStageCoverElement = coverElement;
       visualCoveredImage = coverElement;
       visualCoverContainer = coverContainer;
       visualCoverSourceRect = {
@@ -1321,9 +1372,10 @@
         right: sourceRect.right,
         bottom: sourceRect.bottom,
       };
-      positionVisualStage(coverContainer);
+      positionVisualStage(coverElement);
       resizeVisualStage();
     }
+    syncVisualStageShape(coverElement, coverContainer);
     if (!visualResizeBound) {
       window.addEventListener('resize', resizeVisualStage);
       visualResizeBound = true;
