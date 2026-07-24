@@ -266,6 +266,7 @@
   let visualCoverContainer;
   let visualCoverMutationObserver;
   let visualCoverObservationRoot;
+  const visualCoverInlineStyleSnapshots = new Map();
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
@@ -476,6 +477,7 @@
     if (!image) return undefined;
     const candidate = image.closest('[class*="cover"], [class*="Cover"], .image');
     if (!candidate) return image;
+    if (candidate.matches('.image')) return candidate;
     const imageRect = image.getBoundingClientRect();
     const candidateRect = candidate.getBoundingClientRect();
     const isNearCoverSize = candidateRect.width >= imageRect.width * 0.72
@@ -485,17 +487,59 @@
     return isNearCoverSize ? candidate : image;
   }
 
+  function restoreVisualCoverNodeStyle(node) {
+    const snapshot = visualCoverInlineStyleSnapshots.get(node);
+    if (!snapshot) return;
+    Object.entries(snapshot).forEach(([property, [value, priority]]) => {
+      if (value) node.style.setProperty(property, value, priority);
+      else node.style.removeProperty(property);
+    });
+    visualCoverInlineStyleSnapshots.delete(node);
+  }
+
+  function setVisualCoverNodeHidden(node, hidden) {
+    if (!node) return;
+    const hiddenClass = 'soda-plugin-particle-cover-source-hidden';
+    if (hidden) {
+      if (!visualCoverInlineStyleSnapshots.has(node)) {
+        visualCoverInlineStyleSnapshots.set(node, {
+          opacity: [node.style.getPropertyValue('opacity'), node.style.getPropertyPriority('opacity')],
+          visibility: [node.style.getPropertyValue('visibility'), node.style.getPropertyPriority('visibility')],
+          background: [node.style.getPropertyValue('background'), node.style.getPropertyPriority('background')],
+          backgroundImage: [node.style.getPropertyValue('background-image'), node.style.getPropertyPriority('background-image')],
+          pointerEvents: [node.style.getPropertyValue('pointer-events'), node.style.getPropertyPriority('pointer-events')],
+        });
+      }
+      node.classList.add(hiddenClass);
+      node.style.setProperty('opacity', '0', 'important');
+      node.style.setProperty('visibility', 'hidden', 'important');
+      node.style.setProperty('background', 'transparent', 'important');
+      node.style.setProperty('background-image', 'none', 'important');
+      node.style.setProperty('pointer-events', 'none', 'important');
+      return;
+    }
+    node.classList.remove(hiddenClass);
+    restoreVisualCoverNodeStyle(node);
+  }
+
   function restoreLegacyVisualCoverNodes(...exceptNodes) {
     const preservedNodes = new Set(exceptNodes.filter(Boolean));
     document.querySelectorAll('.soda-plugin-particle-cover-source-hidden').forEach(node => {
-      if (!preservedNodes.has(node)) node.classList.remove('soda-plugin-particle-cover-source-hidden');
+      if (!preservedNodes.has(node)) setVisualCoverNodeHidden(node, false);
     });
+    [...visualCoverInlineStyleSnapshots.keys()]
+      .filter(node => !preservedNodes.has(node))
+      .forEach(node => setVisualCoverNodeHidden(node, false));
   }
 
   function setVisualCoverSourceHidden(hidden) {
-    const hiddenClass = 'soda-plugin-particle-cover-source-hidden';
     const nodes = new Set([visualCoveredImage, visualCoverContainer].filter(Boolean));
-    nodes.forEach(node => node.classList.toggle(hiddenClass, hidden));
+    nodes.forEach(node => setVisualCoverNodeHidden(node, hidden));
+    if (!hidden) {
+      [...visualCoverInlineStyleSnapshots.keys()]
+        .filter(node => !nodes.has(node))
+        .forEach(node => setVisualCoverNodeHidden(node, false));
+    }
   }
 
   function stopVisualCoverSourceObserver() {
@@ -1004,6 +1048,7 @@
     visualStageImage = undefined;
     visualStageImageSource = undefined;
     visualStageMissingSince = undefined;
+    setVisualCoverSourceHidden(false);
     restoreLegacyVisualCoverNodes();
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
@@ -1261,8 +1306,8 @@
     const coverContainerChanged = visualCoverContainer !== coverContainer;
     restoreLegacyVisualCoverNodes(coverElement, coverContainer);
     if (coverChanged || coverContainerChanged) {
-      coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
-      coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
+      setVisualCoverNodeHidden(coverElement, false);
+      setVisualCoverNodeHidden(coverContainer, false);
     }
     const sourceRect = coverElement.getBoundingClientRect();
     if (!visualStage) {
@@ -1306,8 +1351,8 @@
     if (source) {
       const sourceChanged = source !== visualStageImageSource;
       if (sourceChanged) {
-        coverElement.classList.remove('soda-plugin-particle-cover-source-hidden');
-        if (coverContainer !== coverElement) coverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
+        setVisualCoverNodeHidden(coverElement, false);
+        if (coverContainer !== coverElement) setVisualCoverNodeHidden(coverContainer, false);
         visualStageImageSource = source;
         visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
       }
