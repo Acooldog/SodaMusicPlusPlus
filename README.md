@@ -1,4 +1,4 @@
-# QiShuiMusicPlugins
+# QiShuiMusicPlugins 汽水音乐功能性本地拓展插件
 
 > **仅供学习交流，禁止商用。**
 
