@@ -35,6 +35,7 @@
   };
   const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
   const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
+  const visualNativeModeKey = 'native';
   const visualModeKey = 'mineradio-lite';
   const visualDrawerMarker = 'data-soda-plugin-visual-drawer';
   const visualTriggerMarker = 'data-soda-plugin-visual-trigger';
@@ -255,10 +256,25 @@
   let visualStageImageSource;
   let visualStageCoverElement;
   let visualCoveredImage;
+  let visualCoverContainer;
   let visualStageFrame;
   let visualStageLastFrame = 0;
   let visualStageParticles = [];
+  let visualAudioContext;
+  let visualAudioSource;
+  let visualAudioAnalyser;
+  let visualAudioData;
+  let visualAudioElement;
+  let visualAudioUnavailable = false;
+  let visualAudioPreviousBass = 0;
   let visualResizeBound = false;
+  const visualRhythmPoints = [
+    { seed: 0.17, speed: 0.82, radius: 0.13 },
+    { seed: 1.31, speed: -0.67, radius: 0.16 },
+    { seed: 2.73, speed: 1.11, radius: 0.11 },
+    { seed: 4.02, speed: -0.94, radius: 0.14 },
+    { seed: 5.41, speed: 0.58, radius: 0.1 },
+  ];
   const ignoredDownloadJobs = new Set();
 
   function debugLog(event, detail = {}) {
@@ -298,9 +314,10 @@
 
   function loadVisualMode() {
     try {
-      return localStorage.getItem(visualModeStorageKey) === visualModeKey ? visualModeKey : '';
+      const stored = localStorage.getItem(visualModeStorageKey);
+      return stored === visualModeKey ? visualModeKey : visualNativeModeKey;
     } catch (_) {
-      return '';
+      return visualNativeModeKey;
     }
   }
 
@@ -318,6 +335,7 @@
       lyricFont: 'MiSans, -apple-system, BlinkMacSystemFont, sans-serif',
       lyricColor: '#ffffff',
       lyricSize: 30,
+      particleCount: 2048,
     };
     try {
       const stored = JSON.parse(localStorage.getItem(visualSettingsStorageKey) || '{}');
@@ -327,6 +345,9 @@
         lyricFont: typeof stored.lyricFont === 'string' && stored.lyricFont ? stored.lyricFont : defaults.lyricFont,
         lyricColor: /^#[0-9a-f]{6}$/i.test(stored.lyricColor || '') ? stored.lyricColor : defaults.lyricColor,
         lyricSize: Number.isFinite(Number(stored.lyricSize)) ? Math.max(16, Math.min(64, Number(stored.lyricSize))) : defaults.lyricSize,
+        particleCount: Number.isFinite(Number(stored.particleCount))
+          ? Math.max(256, Math.min(4096, Math.round(Number(stored.particleCount) / 128) * 128))
+          : defaults.particleCount,
       };
     } catch (_) {
       return defaults;
@@ -370,6 +391,7 @@
     visualDrawer.lyricFont.value = visualSettings.lyricFont;
     visualDrawer.lyricColor.value = visualSettings.lyricColor;
     visualDrawer.lyricSize.value = String(visualSettings.lyricSize);
+    visualDrawer.particleCount.value = String(visualSettings.particleCount);
   }
 
   function bindVisualSetting(control, key, transform = value => value) {
@@ -377,7 +399,9 @@
       visualSettings[key] = transform(control.value);
       saveVisualSettings();
       applyVisualSettings(visibleLyricsHost());
-      if ((key === 'coverX' || key === 'coverY') && visualStageImage) buildCoverParticles(visualStageImage);
+      if ((key === 'coverX' || key === 'coverY' || key === 'particleCount') && visualStageImage) {
+        buildCoverParticles(visualStageImage);
+      }
     });
   }
 
@@ -424,6 +448,17 @@
     })[0];
   }
 
+  function coverContainerForElement(image) {
+    if (!image) return undefined;
+    const candidate = image.closest('[class*="cover"], [class*="Cover"], .image');
+    if (!candidate) return image;
+    const imageRect = image.getBoundingClientRect();
+    const candidateRect = candidate.getBoundingClientRect();
+    const candidateArea = candidateRect.width * candidateRect.height;
+    const imageArea = imageRect.width * imageRect.height;
+    return candidateArea > 0 && candidateArea <= imageArea * 1.45 ? candidate : image;
+  }
+
   function createModePlaceholder() {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 160 96');
@@ -459,16 +494,19 @@
   }
 
   function setVisualMode(nextMode) {
-    visualMode = nextMode === visualModeKey ? visualModeKey : '';
+    visualMode = nextMode === visualModeKey ? visualModeKey : visualNativeModeKey;
     saveVisualMode();
     if (visualDrawer) {
       visualDrawer.panel.querySelectorAll('[data-soda-plugin-mode-card]').forEach(card => {
         card.classList.toggle('active', card.dataset.sodaPluginModeCard === visualMode);
       });
     }
+    if (visualMode !== visualModeKey) closeVisualSettings();
     syncVisualStage();
-    debugLog('visual-mode-changed', { mode: visualMode || 'native' });
-    showPluginToast(visualMode ? '\u5df2\u5207\u6362\u5230 Mineradio \u8f7b\u91cf\u6b4c\u8bcd\u6a21\u5f0f' : '\u5df2\u6062\u590d\u6c7d\u6c34\u539f\u751f\u6b4c\u8bcd', true);
+    debugLog('visual-mode-changed', { mode: visualMode });
+    showPluginToast(visualMode === visualModeKey
+      ? '\u5df2\u5207\u6362\u5230 Mineradio \u8f7b\u91cf\u6b4c\u8bcd\u6a21\u5f0f'
+      : '\u5df2\u6062\u590d\u6c7d\u6c34\u539f\u751f\u6b4c\u8bcd', true);
   }
 
   function openVisualDrawer() {
@@ -510,6 +548,27 @@
     heading.textContent = '\u64ad\u653e\u5668\u6a21\u5f0f';
     const grid = document.createElement('div');
     grid.className = 'soda-plugin-visual-mode-grid';
+    const nativeCard = document.createElement('div');
+    nativeCard.className = 'soda-plugin-visual-mode-card';
+    nativeCard.setAttribute('role', 'button');
+    nativeCard.setAttribute('tabindex', '0');
+    nativeCard.dataset.sodaPluginModeCard = visualNativeModeKey;
+    nativeCard.title = '\u4f7f\u7528\u6c7d\u6c34\u539f\u751f\u64ad\u653e\u754c\u9762';
+    const nativeImage = document.createElement('div');
+    nativeImage.className = 'soda-plugin-visual-mode-image';
+    nativeImage.appendChild(createModePlaceholder());
+    const nativeLabel = document.createElement('span');
+    nativeLabel.textContent = '\u539f\u751f\u6a21\u5f0f';
+    nativeCard.append(nativeImage, nativeLabel);
+    nativeCard.addEventListener('click', event => {
+      event.stopPropagation();
+      setVisualMode(visualNativeModeKey);
+    });
+    nativeCard.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      setVisualMode(visualNativeModeKey);
+    });
     const card = document.createElement('div');
     card.className = 'soda-plugin-visual-mode-card';
     card.setAttribute('role', 'button');
@@ -545,7 +604,6 @@
       event.preventDefault();
       setVisualMode(visualMode === visualModeKey ? '' : visualModeKey);
     });
-    grid.appendChild(card);
     const settingsPanel = document.createElement('div');
     settingsPanel.className = 'soda-plugin-visual-settings-panel';
     settingsPanel.hidden = true;
@@ -586,6 +644,11 @@
     lyricSize.min = '16';
     lyricSize.max = '64';
     lyricSize.step = '1';
+    const particleCount = document.createElement('input');
+    particleCount.type = 'range';
+    particleCount.min = '256';
+    particleCount.max = '4096';
+    particleCount.step = '128';
     const done = document.createElement('button');
     done.type = 'button';
     done.className = 'soda-plugin-visual-settings-done';
@@ -599,6 +662,7 @@
     bindVisualSetting(lyricFont, 'lyricFont');
     bindVisualSetting(lyricColor, 'lyricColor');
     bindVisualSetting(lyricSize, 'lyricSize', Number);
+    bindVisualSetting(particleCount, 'particleCount', Number);
     settingsPanel.append(
       settingsTitle,
       coverTitle,
@@ -608,8 +672,10 @@
       createVisualSettingRow('\u5b57\u4f53', lyricFont),
       createVisualSettingRow('\u989c\u8272', lyricColor),
       createVisualSettingRow('\u5927\u5c0f', lyricSize),
+      createVisualSettingRow('\u7c92\u5b50\u6570\u91cf', particleCount),
       done,
     );
+    grid.append(nativeCard, card);
     panel.append(heading, grid, settingsPanel);
     trigger.addEventListener('click', event => {
       event.stopPropagation();
@@ -630,6 +696,7 @@
     visualDrawer = {
       trigger,
       panel,
+      nativeCard,
       card,
       settingsPanel,
       coverX,
@@ -637,6 +704,7 @@
       lyricFont,
       lyricColor,
       lyricSize,
+      particleCount,
     };
     visualDrawer.panel.querySelectorAll('[data-soda-plugin-mode-card]').forEach(item => {
       item.classList.toggle('active', item.dataset.sodaPluginModeCard === visualMode);
@@ -664,9 +732,10 @@
     visualStageParticles = [];
     visualStageImage = undefined;
     visualStageImageSource = undefined;
-    if (visualCoveredImage) visualCoveredImage.classList.remove('soda-plugin-particle-cover-source-hidden');
+    if (visualCoverContainer) visualCoverContainer.classList.remove('soda-plugin-particle-cover-source-hidden');
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
+    visualCoverContainer = undefined;
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
@@ -690,12 +759,13 @@
       visualStageParticles = [];
       return;
     }
-    const gridX = 64;
-    const gridY = 40;
     const imageWidth = image.naturalWidth || image.width || 1;
     const imageHeight = image.naturalHeight || image.height || 1;
-    const rect = visualStage.getBoundingClientRect();
+    const requestedCount = Math.max(256, Math.min(4096, Number(visualSettings.particleCount) || 2048));
     const imageRatio = imageWidth / imageHeight;
+    const gridX = Math.max(8, Math.round(Math.sqrt(requestedCount * imageRatio)));
+    const gridY = Math.max(8, Math.round(gridX / imageRatio));
+    const rect = visualStage.getBoundingClientRect();
     const areaWidth = Math.min(rect.width * 0.9, rect.height * imageRatio * 0.9);
     const areaHeight = areaWidth / imageRatio;
     const originX = (rect.width - areaWidth) * 0.5;
@@ -704,22 +774,113 @@
     const offsetY = rect.height * (visualSettings.coverY / 100);
     const stepX = areaWidth / gridX;
     const stepY = areaHeight / gridY;
-    const pointSize = Math.max(1.2, Math.min(3.2, Math.min(stepX, stepY) * 0.72));
+    const pointSize = Math.max(1.4, Math.min(5.5, Math.min(stepX, stepY) * 0.94));
     visualStageParticles = Array.from({ length: gridX * gridY }, (_, index) => {
       const particleX = index % gridX;
       const particleY = Math.floor(index / gridX);
+      const normalX = (particleX + 0.5) / gridX;
+      const normalY = (particleY + 0.5) / gridY;
       return {
         baseX: originX + (particleX + 0.5) * stepX + offsetX,
         baseY: originY + (particleY + 0.5) * stepY + offsetY,
-        sampleX: (particleX + 0.5) / gridX * imageWidth,
-        sampleY: (particleY + 0.5) / gridY * imageHeight,
+        sampleX: normalX * imageWidth,
+        sampleY: normalY * imageHeight,
         sampleWidth: Math.max(1, imageWidth / gridX),
         sampleHeight: Math.max(1, imageHeight / gridY),
-        size: pointSize * (0.76 + (index % 5) * 0.06),
-        alpha: 0.4 + (index % 7) * 0.04,
+        baseSize: pointSize * (0.88 + (index % 5) * 0.035),
+        alpha: 0.72 + (index % 7) * 0.035,
+        normalX,
+        normalY,
+        random: ((index * 1664525 + 1013904223) >>> 0) / 4294967296,
         phase: index * 0.63,
       };
     });
+  }
+
+  function findPlayingAudio() {
+    const audios = [...document.querySelectorAll('audio')];
+    return audios.find(audio => !audio.paused && !audio.ended) || audios[0];
+  }
+
+  function ensureVisualAudioAnalyser(audio) {
+    if (!audio || visualAudioUnavailable) return visualAudioAnalyser;
+    if (visualAudioElement === audio && visualAudioAnalyser) {
+      if (visualAudioContext?.state === 'suspended') visualAudioContext.resume().catch(() => {});
+      return visualAudioAnalyser;
+    }
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      visualAudioUnavailable = true;
+      debugLog('visual-audio-analyser-unavailable', { reason: 'AudioContext is not supported' });
+      return undefined;
+    }
+    try {
+      visualAudioContext = visualAudioContext || new AudioContextConstructor();
+      visualAudioSource = visualAudioContext.createMediaElementSource(audio);
+      visualAudioAnalyser = visualAudioContext.createAnalyser();
+      visualAudioAnalyser.fftSize = 128;
+      visualAudioAnalyser.smoothingTimeConstant = 0.78;
+      visualAudioSource.connect(visualAudioAnalyser);
+      visualAudioAnalyser.connect(visualAudioContext.destination);
+      visualAudioData = new Uint8Array(visualAudioAnalyser.frequencyBinCount);
+      visualAudioElement = audio;
+      debugLog('visual-audio-analyser-ready', { fftSize: visualAudioAnalyser.fftSize });
+      if (visualAudioContext.state === 'suspended') visualAudioContext.resume().catch(() => {});
+      return visualAudioAnalyser;
+    } catch (error) {
+      visualAudioUnavailable = true;
+      debugLog('visual-audio-analyser-error', { message: String(error?.message || error) });
+      return undefined;
+    }
+  }
+
+  function readVisualAudioState(now) {
+    const audio = findPlayingAudio();
+    const playbackTime = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : now / 1000;
+    const playing = Boolean(audio && !audio.paused && !audio.ended);
+    const analyser = ensureVisualAudioAnalyser(audio);
+    if (analyser && visualAudioData && playing) {
+      analyser.getByteFrequencyData(visualAudioData);
+      let total = 0;
+      let bassTotal = 0;
+      const bassBins = Math.max(2, Math.floor(visualAudioData.length * 0.14));
+      for (let index = 0; index < visualAudioData.length; index += 1) {
+        const value = visualAudioData[index] / 255;
+        total += value;
+        if (index < bassBins) bassTotal += value;
+      }
+      const level = total / Math.max(1, visualAudioData.length);
+      const bass = bassTotal / bassBins;
+      const beat = Math.max(0, Math.min(1, (bass - visualAudioPreviousBass) * 4.2 + bass * 0.34));
+      visualAudioPreviousBass = bass;
+      return { playbackTime, playing, level, bass, beat, analysed: true };
+    }
+    if (!playing) visualAudioPreviousBass = 0;
+    const fallbackBeat = playing ? (Math.sin(playbackTime * Math.PI * 4) + 1) * 0.5 : 0;
+    return {
+      playbackTime,
+      playing,
+      level: playing ? 0.12 + fallbackBeat * 0.08 : 0,
+      bass: playing ? 0.1 + fallbackBeat * 0.1 : 0,
+      beat: playing ? fallbackBeat * 0.35 : 0,
+      analysed: false,
+    };
+  }
+
+  function visualRhythmInfluence(particle, now, audioState) {
+    if (!audioState.playing) return 0;
+    let influence = 0;
+    for (const point of visualRhythmPoints) {
+      const pointTime = now * 0.001 * point.speed + point.seed;
+      const pointX = 0.5 + Math.sin(pointTime * 1.13 + point.seed) * 0.42;
+      const pointY = 0.5 + Math.cos(pointTime * 0.77 + point.seed * 1.7) * 0.42;
+      const dx = particle.normalX - pointX;
+      const dy = particle.normalY - pointY;
+      const distance = dx * dx + dy * dy;
+      const radius = point.radius * (0.84 + audioState.beat * 0.55);
+      influence = Math.max(influence, Math.exp(-distance / Math.max(0.0001, radius * radius)));
+    }
+    return influence * (0.24 + audioState.level * 0.62 + audioState.beat * 0.74);
   }
 
   function drawVisualParticles(now) {
@@ -734,13 +895,21 @@
     const context = visualStageCanvas.getContext('2d');
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, rect.width, rect.height);
+    const audioState = readVisualAudioState(now);
     for (const particle of visualStageParticles) {
-      const driftX = Math.sin(now * 0.0011 + particle.phase) * 1.8;
-      const driftY = Math.cos(now * 0.0013 + particle.phase) * 1.4;
-      const x = particle.baseX + driftX;
-      const y = particle.baseY + driftY;
-      const pulse = 0.78 + Math.sin(now * 0.0012 + particle.phase) * 0.18;
-      context.globalAlpha = Math.max(0.12, particle.alpha * pulse);
+      const localPulse = audioState.playing
+        ? (Math.sin(audioState.playbackTime * Math.PI * 4 + particle.phase) + 1) * 0.5
+        : 0;
+      const influence = visualRhythmInfluence(particle, now, audioState);
+      const globalLift = audioState.bass * (1 - particle.normalY) * 2.8;
+      const upwardLift = influence * (4 + audioState.beat * 20) * (0.78 + particle.random * 0.44) + globalLift;
+      const driftX = Math.sin(now * 0.0011 + particle.phase) * (0.5 + audioState.level * 2.2);
+      const driftY = Math.cos(now * 0.0013 + particle.phase) * (0.35 + localPulse * 1.2);
+      const x = particle.baseX + driftX + influence * Math.sin(particle.phase) * 1.8;
+      const y = particle.baseY - upwardLift + driftY;
+      const pulse = 0.88 + localPulse * 0.12 + influence * 0.3;
+      const size = particle.baseSize * (0.92 + localPulse * 0.08 + influence * 0.44);
+      context.globalAlpha = Math.max(0.18, Math.min(1, particle.alpha * pulse));
       if (visualStageImage) {
         context.drawImage(
           visualStageImage,
@@ -750,12 +919,12 @@
           particle.sampleHeight,
           x,
           y,
-          particle.size,
-          particle.size,
+          size,
+          size,
         );
       } else {
         context.fillStyle = '#d8d8d8';
-        context.fillRect(x, y, particle.size, particle.size);
+        context.fillRect(x, y, size, size);
       }
     }
     context.globalAlpha = 1;
@@ -764,7 +933,8 @@
 
   function startVisualStage(coverElement) {
     if (!coverElement) return;
-    if (!visualStage || visualStageCoverElement !== coverElement) {
+    const coverContainer = coverContainerForElement(coverElement);
+    if (!visualStage || visualStageCoverElement !== coverContainer) {
       stopVisualStage();
       visualStage = document.createElement('div');
       visualStage.className = 'soda-plugin-mineradio-stage';
@@ -774,17 +944,18 @@
       visualStageCanvas.className = 'soda-plugin-mineradio-canvas';
       visualStage.appendChild(visualStageCanvas);
       document.body.appendChild(visualStage);
-      visualStageCoverElement = coverElement;
+      visualStageCoverElement = coverContainer;
       visualCoveredImage = coverElement;
-      visualCoveredImage.classList.add('soda-plugin-particle-cover-source-hidden');
-      positionVisualStage(coverElement);
+      visualCoverContainer = coverContainer;
+      visualCoverContainer.classList.add('soda-plugin-particle-cover-source-hidden');
+      positionVisualStage(coverContainer);
       resizeVisualStage();
       if (!visualResizeBound) {
         window.addEventListener('resize', resizeVisualStage);
         visualResizeBound = true;
       }
     }
-    positionVisualStage(coverElement);
+    positionVisualStage(coverContainer);
     const source = coverElement.currentSrc
       || coverElement.src
       || (lastPlayable ? coverUrl(lastPlayable) : '')
@@ -817,8 +988,8 @@
 
   function syncVisualStage() {
     const host = visibleLyricsHost();
-    const coverElement = visibleCoverElement(host);
-    if (!host || !coverElement || !visualMode) {
+    const coverElement = host ? visibleCoverElement(host) : undefined;
+    if (!host || !coverElement || visualMode !== visualModeKey) {
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
       return;
