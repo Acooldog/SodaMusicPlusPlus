@@ -883,7 +883,7 @@
 
 .soda-plugin-visual-selection-box {
   position: fixed !important;
-  z-index: 10040 !important;
+  z-index: 2147483005 !important;
   box-sizing: border-box;
   border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 12px;
@@ -940,6 +940,14 @@
 
 .soda-plugin-native-visual-suppressed,
 .soda-plugin-native-cover-context-suppressed {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.soda-plugin-native-lyrics-suppressed [class*="lyric"],
+.soda-plugin-native-lyrics-suppressed [class*="lyrics"],
+.soda-plugin-native-lyrics-suppressed [data-testid*="lyric"] {
+  visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
