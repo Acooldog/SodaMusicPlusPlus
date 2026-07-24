@@ -281,6 +281,7 @@
   let visualFullscreenAnimating = false;
   let visualFullscreenTransitionFrom = 0;
   let visualFullscreenTransitionStartedAt = 0;
+  let visualFullscreenFinishTimer;
   const visualFullscreenTransitionDuration = 760;
   const visualRhythmPoints = [
     { seed: 0.17, speed: 0.82, radius: 0.13 },
@@ -862,6 +863,10 @@
   }
 
   function finishVisualFullscreenTransition() {
+    if (visualFullscreenFinishTimer) {
+      window.clearTimeout(visualFullscreenFinishTimer);
+      visualFullscreenFinishTimer = undefined;
+    }
     visualFullscreenAnimating = false;
     visualFullscreenProgress = visualFullscreenTarget ? 1 : 0;
     if (visualFullscreenTarget) {
@@ -881,6 +886,10 @@
   }
 
   function clearVisualFullscreenTransition() {
+    if (visualFullscreenFinishTimer) {
+      window.clearTimeout(visualFullscreenFinishTimer);
+      visualFullscreenFinishTimer = undefined;
+    }
     visualFullscreenAnimating = false;
     visualFullscreenTarget = false;
     visualFullscreenProgress = 0;
@@ -914,6 +923,12 @@
     visualFullscreenTransitionFrom = visualFullscreenProgress;
     visualFullscreenTransitionStartedAt = performance.now();
     visualFullscreenAnimating = true;
+    if (visualFullscreenFinishTimer) window.clearTimeout(visualFullscreenFinishTimer);
+    const transitionDistance = Math.abs((target ? 1 : 0) - visualFullscreenTransitionFrom);
+    const transitionDuration = Math.max(240, visualFullscreenTransitionDuration * transitionDistance);
+    visualFullscreenFinishTimer = window.setTimeout(() => {
+      if (visualFullscreenAnimating) finishVisualFullscreenTransition();
+    }, transitionDuration + 500);
     if (target) {
       const host = visibleLyricsHost();
       host?.classList.add('soda-plugin-mineradio-fullscreen-host');
@@ -1029,12 +1044,24 @@
     const imageWidth = image.naturalWidth || image.width || 1;
     const imageHeight = image.naturalHeight || image.height || 1;
     const requestedCount = Math.max(256, Math.min(4096, Number(visualSettings.particleCount) || 2048));
-    const imageRatio = imageWidth / imageHeight;
-    const gridX = Math.max(8, Math.round(Math.sqrt(requestedCount * imageRatio)));
-    const gridY = Math.max(8, Math.round(gridX / imageRatio));
     const rect = visualStage.getBoundingClientRect();
-    const areaWidth = Math.min(rect.width * 0.9, rect.height * imageRatio * 0.9);
-    const areaHeight = areaWidth / imageRatio;
+    const displayRatio = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : 1;
+    const sourceRatio = imageWidth / imageHeight;
+    let cropX = 0;
+    let cropY = 0;
+    let cropWidth = imageWidth;
+    let cropHeight = imageHeight;
+    if (sourceRatio > displayRatio) {
+      cropWidth = imageHeight * displayRatio;
+      cropX = (imageWidth - cropWidth) * 0.5;
+    } else {
+      cropHeight = imageWidth / displayRatio;
+      cropY = (imageHeight - cropHeight) * 0.5;
+    }
+    const gridX = Math.max(8, Math.round(Math.sqrt(requestedCount * displayRatio)));
+    const gridY = Math.max(8, Math.round(gridX / displayRatio));
+    const areaWidth = Math.min(rect.width * 0.9, rect.height * displayRatio * 0.9);
+    const areaHeight = areaWidth / displayRatio;
     const originX = (rect.width - areaWidth) * 0.5;
     const originY = (rect.height - areaHeight) * 0.5;
     const offsetX = rect.width * (visualSettings.coverX / 100);
@@ -1050,10 +1077,10 @@
       return {
         baseX: originX + (particleX + 0.5) * stepX + offsetX,
         baseY: originY + (particleY + 0.5) * stepY + offsetY,
-        sampleX: normalX * imageWidth,
-        sampleY: normalY * imageHeight,
-        sampleWidth: Math.max(1, imageWidth / gridX),
-        sampleHeight: Math.max(1, imageHeight / gridY),
+        sampleX: cropX + normalX * cropWidth,
+        sampleY: cropY + normalY * cropHeight,
+        sampleWidth: Math.max(1, cropWidth / gridX),
+        sampleHeight: Math.max(1, cropHeight / gridY),
         baseSize: pointSize * (0.88 + (index % 5) * 0.035),
         alpha: 0.72 + (index % 7) * 0.035,
         normalX,
@@ -1237,23 +1264,48 @@
       || coverElement.src
       || (lastPlayable ? coverUrl(lastPlayable) : '')
       || '';
-    if (source && source !== visualStageImageSource) {
-      visualStageImageSource = source;
-      visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
-      const image = new Image();
-      image.onload = () => {
-        if (visualStageImageSource !== source) return;
-        visualStageImage = image;
-        buildCoverParticles(image);
-        if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
-      };
-      image.onerror = () => {
-        if (visualStageImageSource === source) {
+    if (source) {
+      const sourceChanged = source !== visualStageImageSource;
+      if (sourceChanged) {
+        visualStageImageSource = source;
+        visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
+      }
+      const domImageReady = coverElement.tagName === 'IMG'
+        && coverElement.complete
+        && Boolean(coverElement.naturalWidth || coverElement.width);
+      if (domImageReady) {
+        if (visualStageImage !== coverElement || sourceChanged) {
+          visualStageImage = coverElement;
+          buildCoverParticles(coverElement);
+          debugLog('visual-cover-dom-reused', { source });
+          if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
+        }
+      } else if (sourceChanged || !visualStageImage) {
+        const image = new Image();
+        image.onload = () => {
+          if (visualStageImageSource !== source) return;
+          visualStageImage = image;
+          buildCoverParticles(image);
+          if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
+        };
+        image.onerror = () => {
+          if (visualStageImageSource !== source) return;
+          const fallbackReady = coverElement.tagName === 'IMG'
+            && coverElement.complete
+            && Boolean(coverElement.naturalWidth || coverElement.width);
+          if (fallbackReady) {
+            visualStageImage = coverElement;
+            buildCoverParticles(coverElement);
+            debugLog('visual-cover-dom-fallback', { source });
+            if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
+            return;
+          }
           visualStageImage = undefined;
           buildCoverParticles(undefined);
-        }
-      };
-      image.src = source;
+          debugLog('visual-cover-load-error', { source });
+        };
+        image.src = source;
+      }
     } else if (!source) {
       visualStageImage = undefined;
       visualStageImageSource = undefined;
@@ -1267,9 +1319,22 @@
   function syncVisualStage() {
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
-    if (!host || !coverElement || visualMode !== visualModeKey) {
+    if (!host || visualMode !== visualModeKey) {
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
+      return;
+    }
+    if (!coverElement) {
+      const canKeepExistingStage = visualStage
+        && visualStageCoverElement?.isConnected
+        && visualCoveredImage?.isConnected;
+      if (canKeepExistingStage) {
+        host.classList.add('soda-plugin-mineradio-host');
+        applyVisualSettings(host);
+        return;
+      }
+      stopVisualStage();
+      host.classList.remove('soda-plugin-mineradio-host');
       return;
     }
     host.classList.add('soda-plugin-mineradio-host');
