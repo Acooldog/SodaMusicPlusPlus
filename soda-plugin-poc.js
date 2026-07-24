@@ -267,6 +267,7 @@
   let visualCoverMutationObserver;
   let visualCoverObservationRoot;
   const visualCoverInlineStyleSnapshots = new Map();
+  let visualCoverObserverFrame;
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
@@ -510,15 +511,24 @@
           pointerEvents: [node.style.getPropertyValue('pointer-events'), node.style.getPropertyPriority('pointer-events')],
         });
       }
-      node.classList.add(hiddenClass);
-      node.style.setProperty('opacity', '0', 'important');
-      node.style.setProperty('visibility', 'hidden', 'important');
-      node.style.setProperty('background', 'transparent', 'important');
-      node.style.setProperty('background-image', 'none', 'important');
-      node.style.setProperty('pointer-events', 'none', 'important');
+      if (!node.classList.contains(hiddenClass)) node.classList.add(hiddenClass);
+      const hiddenStyles = {
+        opacity: '0',
+        visibility: 'hidden',
+        background: 'transparent',
+        backgroundImage: 'none',
+        pointerEvents: 'none',
+      };
+      Object.entries(hiddenStyles).forEach(([property, value]) => {
+        const cssProperty = property.replace(/[A-Z]/g, match => `-${match.toLowerCase()}`);
+        if (node.style.getPropertyValue(cssProperty) !== value
+          || node.style.getPropertyPriority(cssProperty) !== 'important') {
+          node.style.setProperty(cssProperty, value, 'important');
+        }
+      });
       return;
     }
-    node.classList.remove(hiddenClass);
+    if (node.classList.contains(hiddenClass)) node.classList.remove(hiddenClass);
     restoreVisualCoverNodeStyle(node);
   }
 
@@ -546,6 +556,8 @@
     visualCoverMutationObserver?.disconnect();
     visualCoverMutationObserver = undefined;
     visualCoverObservationRoot = undefined;
+    if (visualCoverObserverFrame) window.cancelAnimationFrame(visualCoverObserverFrame);
+    visualCoverObserverFrame = undefined;
   }
 
   function watchVisualCoverSource(coverElement, coverContainer) {
@@ -557,7 +569,12 @@
     visualCoverObservationRoot = root;
     visualCoverMutationObserver = new MutationObserver(() => {
       if (!visualStage?.isConnected || !visualStageParticles.length) return;
-      setVisualCoverSourceHidden(true);
+      if (visualCoverObserverFrame) return;
+      visualCoverObserverFrame = window.requestAnimationFrame(() => {
+        visualCoverObserverFrame = undefined;
+        if (!visualStage?.isConnected || !visualStageParticles.length) return;
+        setVisualCoverSourceHidden(true);
+      });
     });
     visualCoverMutationObserver.observe(root, {
       attributes: true,
