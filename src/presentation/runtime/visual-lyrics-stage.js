@@ -24,8 +24,11 @@
 
   function visualLyricCandidates(host) {
     if (!host) return [];
-    const nodes = [...host.querySelectorAll(
+    const primaryNodes = [...host.querySelectorAll(
       '[class*="lyric"], [class*="lyrics"], [aria-current="true"], [data-active="true"]',
+    )];
+    const nodes = primaryNodes.length ? primaryNodes : [...host.querySelectorAll(
+      '.line, [class*="line"], .text, [class*="text"], p, span',
     )];
     const entries = nodes.map(node => {
       const text = cleanVisualLyricText(node.textContent);
@@ -52,16 +55,28 @@
 
   function visualLyricWindow(host) {
     const active = findActiveVisualLyric(host);
-    const activeText = cleanVisualLyricText(active?.textContent) || cleanVisualLyricText(lastPlayable?.title);
+    const knownActiveText = cleanVisualLyricText(active?.textContent)
+      || cleanVisualLyricText(lastPlayable?.title);
     const entries = visualLyricCandidates(host);
-    const activeIndex = Math.max(0, entries.findIndex(entry => (
-      entry.node === active || entry.text === activeText
-    )));
+    const indexedActive = entries.findIndex(entry => (
+      entry.node === active || entry.text === knownActiveText
+    ));
+    const hostRect = host.getBoundingClientRect();
+    const center = hostRect.top + hostRect.height * 0.5;
+    const centeredIndex = entries.reduce((best, entry, index) => {
+      const entryCenter = entry.rect.top + entry.rect.height * 0.5;
+      const bestCenter = entries[best]?.rect.top + entries[best]?.rect.height * 0.5;
+      return Math.abs(entryCenter - center) < Math.abs(bestCenter - center) ? index : best;
+    }, 0);
+    const activeIndex = indexedActive >= 0 ? indexedActive : centeredIndex;
+    const activeText = cleanVisualLyricText(active?.textContent)
+      || entries[activeIndex]?.text
+      || cleanVisualLyricText(lastPlayable?.title);
     const lines = [-2, -1, 0, 1, 2].map(offset => ({
       offset,
       text: entries[activeIndex + offset]?.text || (offset === 0 ? activeText : ''),
     }));
-    return { activeText, lines };
+    return { activeText, lines, entries };
   }
 
   function renderVisualLyricsStage(host, now, audioState = {}) {
@@ -75,6 +90,20 @@
     surface.style.height = `${Math.round(rect.height)}px`;
     surface.style.setProperty('--soda-plugin-lyrics-stage-size', `${Math.max(20, Math.min(58, rect.height * 0.16))}px`);
     const lyricWindow = visualLyricWindow(host);
+    const diagnostics = {
+      host: describeElement(host),
+      lineCount: lyricWindow.entries.length,
+      activeText: lyricWindow.activeText,
+      rect: { width: rect.width, height: rect.height },
+      hasSurface: Boolean(surface.isConnected),
+    };
+    const diagnosticKey = `${diagnostics.host}:${diagnostics.lineCount}:${diagnostics.activeText}`;
+    if (diagnosticKey !== window.__sodaPluginLyricsStageDiagnosticKey
+      || now - Number(window.__sodaPluginLyricsStageDiagnosticAt || 0) > 3000) {
+      window.__sodaPluginLyricsStageDiagnosticKey = diagnosticKey;
+      window.__sodaPluginLyricsStageDiagnosticAt = now;
+      debugLog('visual-lyrics-stage-render', diagnostics);
+    }
     if (lyricWindow.activeText !== visualLyricsStageText) {
       visualLyricsStageText = lyricWindow.activeText;
       visualLyricsStageStartedAt = now;

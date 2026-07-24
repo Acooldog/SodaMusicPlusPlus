@@ -218,7 +218,11 @@
 
 .soda-plugin-native-lyrics-stage-hidden [class*="lyric"],
 .soda-plugin-native-lyrics-stage-hidden [class*="lyrics"],
-.soda-plugin-native-lyrics-stage-hidden [data-testid*="lyric"] {
+.soda-plugin-native-lyrics-stage-hidden [data-testid*="lyric"],
+.soda-plugin-native-lyrics-stage-hidden .line,
+.soda-plugin-native-lyrics-stage-hidden [class*="line"],
+.soda-plugin-native-lyrics-stage-hidden .text,
+.soda-plugin-native-lyrics-stage-hidden [class*="text"] {
   visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;

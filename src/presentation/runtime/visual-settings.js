@@ -131,10 +131,21 @@
   }
 
   function visibleLyricsHost() {
-    const candidates = [...document.querySelectorAll(
-      '.lyric, .lyrics, [class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]',
-    )];
-    return candidates
+    const selector = [
+      '.lyric',
+      '.lyrics',
+      '.lyrics-container',
+      '.lyrics-view',
+      '.lyric-viewport',
+      '[class*="lyric"]',
+      '[class*="Lyrics"]',
+      '[class*="lyrics"]',
+      '[data-testid*="lyric"]',
+      '[data-testid*="lyrics"]',
+      '[data-soda-lyrics]',
+    ].join(', ');
+    const candidates = [...document.querySelectorAll(selector)];
+    const visible = candidates
       .filter(element => {
         if (!element || element.closest('.bottom-player')) return false;
         const rect = element.getBoundingClientRect();
@@ -145,5 +156,29 @@
         const leftRect = left.getBoundingClientRect();
         const rightRect = right.getBoundingClientRect();
         return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
-      })[0];
+      });
+    const selected = visible[0];
+    const selectedKey = selected ? describeElement(selected) : 'none';
+    const diagnosticKey = `${visible.length}:${selectedKey}:${window.innerWidth}x${window.innerHeight}`;
+    const now = performance.now();
+    if (diagnosticKey !== window.__sodaPluginLyricsDiagnosticKey
+      || now - Number(window.__sodaPluginLyricsDiagnosticAt || 0) > 2500) {
+      window.__sodaPluginLyricsDiagnosticKey = diagnosticKey;
+      window.__sodaPluginLyricsDiagnosticAt = now;
+      debugLog('visual-lyrics-host-detect', {
+        url: window.location.href,
+        bodyClass: document.body?.className || '',
+        candidateCount: candidates.length,
+        visibleCount: visible.length,
+        selected: selected ? {
+          element: selectedKey,
+          rect: (() => {
+            const rect = selected.getBoundingClientRect();
+            return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+          })(),
+        } : null,
+        candidates: visible.slice(0, 8).map(element => describeElement(element)),
+      });
+    }
+    return selected;
   }

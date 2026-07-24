@@ -9,6 +9,17 @@
     try { console.info('[SodaPlugin]', event, detail); } catch (_) {}
   }
 
+  function debugLogThrottled(event, detail = {}, interval = 1000, key = event) {
+    try {
+      const now = Date.now();
+      const state = window.__sodaPluginLogThrottle || {};
+      if (state[key] && now - state[key] < interval) return;
+      state[key] = now;
+      window.__sodaPluginLogThrottle = state;
+    } catch (_) {}
+    debugLog(event, detail);
+  }
+
   function loadState() {
     return settingsStore.read();
   }
@@ -132,10 +143,17 @@
   }
 
   const audioSettings = loadAudioSettings();
+  const visualPlaybackStorageKey = 'soda-plugin-visual-playback-v1';
 
   function saveAudioSettings() {
     try { localStorage.setItem(audioSettingsStorageKey, JSON.stringify(audioSettings)); } catch (_) {}
     applyAudioSettingsToGraph();
+    debugLogThrottled('custom-audio-settings-saved', {
+      customEnabled: audioSettings.customEnabled,
+      preset: audioSettings.preset,
+      nativeEffect: audioSettings.nativeEffect,
+      ambience: audioSettings.ambience,
+    }, 500, 'custom-audio-settings-saved');
   }
 
   function clampAudioValue(value, min, max) {

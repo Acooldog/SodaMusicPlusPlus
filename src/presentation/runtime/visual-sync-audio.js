@@ -139,6 +139,11 @@
       selectNativeAudioEffect(audioSettings.nativeEffect);
     }
     saveAudioSettings();
+    debugLogThrottled('custom-audio-control-changed', {
+      key,
+      value: key === 'band' ? value.value : audioSettings[key],
+      customEnabled: audioSettings.customEnabled,
+    }, 300, `custom-audio-control-${key}`);
     updateAudioDialogValues();
   }
 
@@ -160,23 +165,42 @@
 
   function syncNativeAudioPluginBanner() {
     const menu = findNativeAudioMenu();
-    if (!menu) return;
-    const existing = menu.querySelector('[data-soda-plugin-native-custom-audio]');
-    if (!audioSettings.customEnabled) {
-      existing?.remove();
+    if (!menu) {
+      debugLogThrottled('custom-audio-menu-unresolved', {}, 2500, 'custom-audio-menu-unresolved');
       return;
     }
-    if (existing) return;
-    const sample = findNativeAudioEffectItem(nativeAudioEffectOptions[0][1]);
-    const banner = sample ? sample.cloneNode(false) : document.createElement('div');
-    banner.setAttribute('data-soda-plugin-native-custom-audio', '');
-    banner.classList.add('selected', 'soda-plugin-native-custom-audio-banner');
-    banner.textContent = 'SVIP  \u6b63\u5728\u4f7f\u7528\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548';
-    const check = document.createElement('span');
-    check.className = 'soda-plugin-native-audio-check';
-    check.textContent = '\u2713';
-    banner.appendChild(check);
-    menu.prepend(banner);
+    const existing = menu.querySelector('[data-soda-plugin-native-custom-audio]');
+    const banner = existing || (() => {
+      const sample = findNativeAudioEffectItem(nativeAudioEffectOptions[0][1]);
+      const item = sample ? sample.cloneNode(false) : document.createElement('div');
+      item.setAttribute('data-soda-plugin-native-custom-audio', '');
+      item.classList.add('soda-plugin-native-custom-audio-banner');
+      const check = document.createElement('span');
+      check.className = 'soda-plugin-native-audio-check';
+      check.textContent = '\u2713';
+      item.appendChild(check);
+      item.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        debugLog('custom-audio-native-entry-clicked');
+        openAudioDialog('native-effect-menu');
+      });
+      menu.prepend(item);
+      return item;
+    })();
+    const check = banner.querySelector('.soda-plugin-native-audio-check');
+    banner.classList.toggle('selected', audioSettings.customEnabled);
+    banner.textContent = audioSettings.customEnabled
+      ? '\u6b63\u5728\u4f7f\u7528\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548'
+      : '\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548';
+    if (check) {
+      banner.appendChild(check);
+      check.hidden = !audioSettings.customEnabled;
+    }
+    debugLogThrottled('custom-audio-menu-synced', {
+      customEnabled: audioSettings.customEnabled,
+      menu: describeElement(menu),
+    }, 2500, 'custom-audio-menu-synced');
   }
 
   function bindNativeAudioEffectClicks() {

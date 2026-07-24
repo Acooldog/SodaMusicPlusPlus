@@ -56,7 +56,9 @@
     boundPageHooks = true;
     document.addEventListener('click', capturePlayable, true);
     bindVisualSelection();
+    bindNativeAudioEffectClicks();
     window.setInterval(syncDownloadMenu, 350);
+    window.setInterval(syncNativeAudioPluginBanner, 500);
     taskbarController = createTaskbarController({
       document,
       window,
