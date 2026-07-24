@@ -172,7 +172,30 @@
     menu.prepend(banner);
   }
 
+  function bindNativeAudioEffectClicks() {
+    if (document.__sodaPluginNativeAudioBound) return;
+    document.__sodaPluginNativeAudioBound = true;
+    document.addEventListener('click', event => {
+      const target = event.target instanceof Element ? event.target : null;
+      const item = target?.closest('button, [role="menuitem"], .menu-item, [class*="effect"]');
+      if (!item || item.hasAttribute('data-soda-plugin-native-custom-audio')) return;
+      const menu = item.closest('.menu, [role="menu"], [class*="effect"]');
+      if (!menu) return;
+      const menuText = String(menu.textContent || '');
+      if (nativeAudioEffectOptions.filter(([, label]) => menuText.includes(label)).length < 2) return;
+      const text = String(item.textContent || '').trim();
+      const option = nativeAudioEffectOptions.find(([, label]) => text.includes(label));
+      if (!option) return;
+      audioSettings.nativeEffect = option[0];
+      audioSettings.customEnabled = false;
+      saveAudioSettings();
+      updateAudioDialogValues();
+      debugLog('native-audio-effect-clicked', { key: option[0], label: option[1] });
+    }, true);
+  }
+
   function openNativeAudioEffectMenu() {
+    bindNativeAudioEffectClicks();
     const trigger = [...document.querySelectorAll('button, [role="button"], .button, .button-icon')]
       .filter(node => !node.closest('[data-soda-plugin-audio-dialog]'))
       .find(node => String(node.textContent || '').trim().includes('\u97f3\u6548')
