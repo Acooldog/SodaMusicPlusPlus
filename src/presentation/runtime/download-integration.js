@@ -150,6 +150,11 @@
     section.querySelector(`[${rowMarker}="github"]`)?.addEventListener('click', event => {
       event.stopPropagation();
       debugLog('repository-click', { url: repositoryUrl });
-      window.open(repositoryUrl, '_blank', 'noopener,noreferrer');
+      openExternalUrl(repositoryUrl);
+    });
+    section.querySelector(`[${rowMarker}="sponsor"]`)?.addEventListener('click', event => {
+      event.stopPropagation();
+      debugLog('sponsor-click', { url: sponsorUrl });
+      openExternalUrl(sponsorUrl);
     });
   }

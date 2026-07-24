@@ -74,7 +74,10 @@
     title.textContent = '\u5173\u4e8e\u63d2\u4ef6\u4f5c\u8005';
     const card = mark(document.createElement('div'), cardScope);
     card.className = 'card soda-plugin-settings-card';
-    card.append(createRow('github', 'GitHub\u5f00\u6e90\u4ed3\u5e93', 'Acooldog/QiShuiMusicPlugins'));
+    card.append(
+      createRow('github', 'GitHub\u5f00\u6e90\u4ed3\u5e93', 'Acooldog/QiShuiMusicPlugins'),
+      createRow('sponsor', '\u8d5e\u52a9\u4f5c\u8005', '\u7231\u53d1\u7535'),
+    );
     section.append(title, card);
     return section;
   }

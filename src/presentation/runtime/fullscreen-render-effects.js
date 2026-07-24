@@ -110,34 +110,6 @@
     context.fillRect(0, 0, width, height);
     drawVisualFullscreenAura(context, layout, glow);
     drawVisualFullscreenReferenceCover(context, layout, now, audioState);
-    context.globalCompositeOperation = 'lighter';
-    const particleWidth = Math.min(width - 48, layout.stageWidth * 1.16 + 140);
-    const particleHeight = layout.stageHeight * 1.34;
-    for (const particle of visualFullscreenParticles) {
-      const lane = Math.floor(particle.lane * 5);
-      const local = (particle.lane * 5) % 1;
-      const speed = 0.018 + particle.depth * 0.03 + lane * 0.002 + (audioState?.bass || 0) * 0.012;
-      const flow = (particle.phase + time * speed) % 1;
-      const edge = Math.sin(Math.PI * flow);
-      const x = centerX + (flow - 0.5) * particleWidth * (1.02 + particle.depth * 0.18);
-      const curve = Math.sin(flow * Math.PI * (1.8 + particle.depth * 0.6) + particle.seed + time * 0.32);
-      const y = centerY
-        + (lane - 2) * particleHeight * 0.13
-        + curve * particleHeight * (0.16 + particle.depth * 0.18)
-        + (local - 0.5) * particleHeight * 0.13
-        + Math.sin(time * (0.42 + particle.depth * 0.32) + particle.seed) * (4 + beat * 10);
-      const twinkle = Math.pow(0.5 + 0.5 * Math.sin(time * (0.7 + particle.depth * 0.4) + particle.seed), 4);
-      const radius = Math.max(0.7, particle.size * (0.75 + edge * 1.45 + twinkle * 0.85 + beat * 0.55));
-      const particleGlow = context.createRadialGradient(x, y, 0, x, y, radius * 4.5);
-      particleGlow.addColorStop(0, `rgba(255, 240, 184, ${0.88})`);
-      particleGlow.addColorStop(0.34, `rgba(156, 255, 223, ${0.68})`);
-      particleGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      context.globalAlpha = 0.16 + edge * 0.44 + twinkle * 0.24;
-      context.fillStyle = particleGlow;
-      context.beginPath();
-      context.arc(x, y, radius * 4.5, 0, Math.PI * 2);
-      context.fill();
-    }
     context.globalCompositeOperation = 'source-over';
     const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
     const activeLyric = findActiveVisualLyric(host);

@@ -166,7 +166,7 @@
 }
 
 .soda-plugin-settings-card .soda-plugin-row:hover {
-  background: #ffffff0d;
+  background: transparent !important;
 }
 
 .soda-plugin-chevron[data-v-fd51c153] {

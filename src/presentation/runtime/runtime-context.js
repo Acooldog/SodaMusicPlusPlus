@@ -1,4 +1,4 @@
-  const version = '12';
+  const version = '1.0.0.0';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -9,6 +9,7 @@
   const cardScope = 'data-v-3210cc0c';
   const pluginTitle = '\u63d2\u4ef6';
   const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
+  const sponsorUrl = 'https://www.ifdian.net/a/Acooldog?utm_source=copylink&utm_medium=link';
   const downloadIconUrl = 'app://resources/soda-plugin-download.png';
   const downloadListIconUrl = 'app://resources/soda-plugin-list.png';
   const localBridgeUrl = 'http://127.0.0.1:18765';
@@ -130,7 +131,6 @@
   let visualParticleDensityFullscreen = false;
   let visualFullscreenCanvas;
   let visualFullscreenSurface;
-  let visualFullscreenParticles = [];
   let visualFullscreenCanvasWidth = 0;
   let visualFullscreenCanvasHeight = 0;
   let visualFullscreenCanvasRatio = 0;
@@ -143,6 +143,13 @@
   let visualFullscreenMineradioWrap;
   let visualFullscreenMineradioLine;
   let visualFullscreenMineradioLineText = '';
+  let visualLyricsStageSurface;
+  let visualLyricsStageViewport;
+  let visualLyricsStageHost;
+  let visualLyricsStageLines = [];
+  let visualLyricsStageText = '';
+  let visualLyricsStageStartedAt = 0;
+  let visualLyricsStageFrame;
   const visualFullscreenMineradioLive = {
     lift: 0,
     scale: 1,

@@ -8,7 +8,14 @@
       return;
     }
     syncVisualBackground();
-    if (!host || !coverElement) {
+    if (!host) {
+      stopVisualLyricsStage();
+      stopVisualStage();
+      return;
+    }
+    visualStageHostElement = host;
+    syncVisualLyricsStage();
+    if (!coverElement) {
       const now = performance.now();
       if (visualStage?.isConnected && visualStageMissingSince === undefined) {
         visualStageMissingSince = now;
@@ -23,13 +30,13 @@
         }
         return;
       }
-      stopVisualStage();
-      if (host) host.classList.remove('soda-plugin-mineradio-host');
+      stopVisualStage(true);
+      syncVisualLyricsStage();
+      host.classList.remove('soda-plugin-mineradio-host');
       return;
     }
     visualStageMissingSince = undefined;
     host.classList.add('soda-plugin-mineradio-host');
-    visualStageHostElement = host;
     startVisualStage(coverElement);
   }
 

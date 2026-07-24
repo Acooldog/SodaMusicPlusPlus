@@ -9,6 +9,7 @@ export const runtimeChunks = Object.freeze([
   './presentation/runtime/cover-particles-audio.js',
   './presentation/runtime/visual-rhythm.js',
   './presentation/runtime/visual-selection.js',
+  './presentation/runtime/visual-lyrics-stage.js',
   './presentation/runtime/fullscreen-surface.js',
   './presentation/runtime/fullscreen-layout.js',
   './presentation/runtime/fullscreen-render-effects.js',

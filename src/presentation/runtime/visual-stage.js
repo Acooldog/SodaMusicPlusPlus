@@ -92,7 +92,7 @@
     if (resized && visualStageImage) buildCoverParticles(visualStageImage);
   }
 
-  function stopVisualStage() {
+  function stopVisualStage(keepLyricsStage = false) {
     clearVisualFullscreenTransition();
     stopVisualFullscreenCanvas();
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
@@ -117,6 +117,7 @@
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
+    if (!keepLyricsStage) stopVisualLyricsStage();
     if (visualResizeBound) {
       window.removeEventListener('resize', resizeVisualStage);
       visualResizeBound = false;

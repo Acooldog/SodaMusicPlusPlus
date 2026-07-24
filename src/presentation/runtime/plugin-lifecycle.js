@@ -21,14 +21,15 @@
     if (!authorSection.isConnected) ui.menu.appendChild(authorSection);
 
     const navEntries = [
+      ['plugin', '\u63d2\u4ef6', playerSection],
       ['player', '\u63d2\u4ef6-\u64ad\u653e\u5668', playerSection],
-      ['author', '\u63d2\u4ef6-\u5173\u4e8e\u63d2\u4ef6\u4f5c\u8005', authorSection],
+      ['author', '\u63d2\u4ef6-\u5173\u4e8e\u4f5c\u8005', authorSection],
     ];
     navEntries.forEach(([key, label, section]) => {
       let navItem = ui.nav.querySelector(`[${navMarker}][data-soda-plugin-nav-key="${key}"]`);
       if (!navItem || navItem.dataset.sodaPluginNavVersion !== version) {
         navItem?.remove();
-        navItem = scopedElement('div', settingScope, 'nav-item soda-plugin-sub-nav-item');
+        navItem = scopedElement('div', settingScope, 'nav-item');
         navItem.setAttribute(navMarker, '');
         navItem.dataset.sodaPluginNavKey = key;
         navItem.dataset.sodaPluginNavVersion = version;

@@ -139,7 +139,7 @@
         if (!element || element.closest('.bottom-player')) return false;
         const rect = element.getBoundingClientRect();
         const style = window.getComputedStyle(element);
-        return rect.width > 240 && rect.height > 120 && style.display !== 'none' && style.visibility !== 'hidden';
+        return rect.width > 240 && rect.height > 40 && style.display !== 'none' && style.visibility !== 'hidden';
       })
       .sort((left, right) => {
         const leftRect = left.getBoundingClientRect();
