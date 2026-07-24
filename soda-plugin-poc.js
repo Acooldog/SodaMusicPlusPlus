@@ -44,6 +44,12 @@
   const visualFullscreenIconUrl = 'app://resources/soda-plugin-fullscreen.png';
   const visualShrinkIconUrl = 'app://resources/soda-plugin-shrink.png';
   const visualFullscreenMarker = 'data-soda-plugin-visual-fullscreen';
+  const visualRhythmEffects = [
+    { key: 'ripple', label: '\u6c34\u6ce2\u7eb9' },
+    { key: 'wave', label: '\u6ce2\u6d6a' },
+    { key: 'pulse', label: '\u8109\u51b2' },
+    { key: 'vortex', label: '\u65cb\u6da1' },
+  ];
 
   // Domain layer: the download record is independent of DOM, bridge protocol and storage.
   function createDownloadRecord(input) {
@@ -277,7 +283,8 @@
   let visualAudioData;
   let visualAudioElement;
   let visualAudioUnavailable = false;
-  let visualAudioPreviousBass = 0;
+  let visualAudioPreviousSpectrum;
+  let visualAudioPreviousEnergy = 0;
   let visualResizeBound = false;
   let visualFullscreenButton;
   let visualFullscreenProgress = 0;
@@ -356,6 +363,7 @@
       lyricColor: '#ffffff',
       lyricSize: 30,
       particleCount: 2048,
+      rhythmEffect: 'ripple',
     };
     try {
       const stored = JSON.parse(localStorage.getItem(visualSettingsStorageKey) || '{}');
@@ -368,6 +376,9 @@
         particleCount: Number.isFinite(Number(stored.particleCount))
           ? Math.max(256, Math.min(4096, Math.round(Number(stored.particleCount) / 128) * 128))
           : defaults.particleCount,
+        rhythmEffect: visualRhythmEffects.some(effect => effect.key === stored.rhythmEffect)
+          ? stored.rhythmEffect
+          : defaults.rhythmEffect,
       };
     } catch (_) {
       return defaults;
@@ -412,10 +423,12 @@
     visualDrawer.lyricColor.value = visualSettings.lyricColor;
     visualDrawer.lyricSize.value = String(visualSettings.lyricSize);
     visualDrawer.particleCount.value = String(visualSettings.particleCount);
+    visualDrawer.rhythmEffect.value = visualSettings.rhythmEffect;
   }
 
   function bindVisualSetting(control, key, transform = value => value) {
-    control.addEventListener('input', () => {
+    const eventName = control.tagName === 'SELECT' ? 'change' : 'input';
+    control.addEventListener(eventName, () => {
       visualSettings[key] = transform(control.value);
       saveVisualSettings();
       applyVisualSettings(visibleLyricsHost());
@@ -739,6 +752,13 @@
     particleCount.min = '256';
     particleCount.max = '4096';
     particleCount.step = '128';
+    const rhythmEffect = document.createElement('select');
+    visualRhythmEffects.forEach(effect => {
+      const option = document.createElement('option');
+      option.value = effect.key;
+      option.textContent = effect.label;
+      rhythmEffect.appendChild(option);
+    });
     const done = document.createElement('button');
     done.type = 'button';
     done.className = 'soda-plugin-visual-settings-done';
@@ -753,6 +773,7 @@
     bindVisualSetting(lyricColor, 'lyricColor');
     bindVisualSetting(lyricSize, 'lyricSize', Number);
     bindVisualSetting(particleCount, 'particleCount', Number);
+    bindVisualSetting(rhythmEffect, 'rhythmEffect');
     settingsPanel.append(
       settingsTitle,
       coverTitle,
@@ -763,6 +784,7 @@
       createVisualSettingRow('\u989c\u8272', lyricColor),
       createVisualSettingRow('\u5927\u5c0f', lyricSize),
       createVisualSettingRow('\u7c92\u5b50\u6570\u91cf', particleCount),
+      createVisualSettingRow('\u5f8b\u52a8\u6548\u679c', rhythmEffect),
       done,
     );
     grid.append(nativeCard, card);
@@ -796,6 +818,7 @@
       lyricColor,
       lyricSize,
       particleCount,
+      rhythmEffect,
     };
     visualDrawer.panel.querySelectorAll('[data-soda-plugin-mode-card]').forEach(item => {
       item.classList.toggle('active', item.dataset.sodaPluginModeCard === visualMode);
@@ -1172,6 +1195,8 @@
       visualAudioAnalyser.connect(visualAudioContext.destination);
       visualAudioData = new Uint8Array(visualAudioAnalyser.frequencyBinCount);
       visualAudioElement = audio;
+      visualAudioPreviousSpectrum = undefined;
+      visualAudioPreviousEnergy = 0;
       debugLog('visual-audio-analyser-ready', { fftSize: visualAudioAnalyser.fftSize });
       if (visualAudioContext.state === 'suspended') visualAudioContext.resume().catch(() => {});
       return visualAudioAnalyser;
@@ -1189,46 +1214,127 @@
     const analyser = ensureVisualAudioAnalyser(audio);
     if (analyser && visualAudioData && playing) {
       analyser.getByteFrequencyData(visualAudioData);
+      if (!visualAudioPreviousSpectrum || visualAudioPreviousSpectrum.length !== visualAudioData.length) {
+        visualAudioPreviousSpectrum = new Float32Array(visualAudioData.length);
+      }
+      let maximum = 0;
+      for (const sample of visualAudioData) maximum = Math.max(maximum, sample / 255);
       let total = 0;
       let bassTotal = 0;
+      let spectralFlux = 0;
+      let bassFlux = 0;
       const bassBins = Math.max(2, Math.floor(visualAudioData.length * 0.14));
       for (let index = 0; index < visualAudioData.length; index += 1) {
-        const value = visualAudioData[index] / 255;
+        const rawValue = visualAudioData[index] / 255;
+        const value = maximum > 0.001 ? rawValue / maximum : 0;
+        const delta = Math.max(0, value - visualAudioPreviousSpectrum[index]);
         total += value;
-        if (index < bassBins) bassTotal += value;
+        spectralFlux += delta;
+        if (index < bassBins) {
+          bassTotal += value;
+          bassFlux += delta;
+        }
+        visualAudioPreviousSpectrum[index] = value;
       }
       const level = total / Math.max(1, visualAudioData.length);
       const bass = bassTotal / bassBins;
-      const beat = Math.max(0, Math.min(1, (bass - visualAudioPreviousBass) * 4.2 + bass * 0.34));
-      visualAudioPreviousBass = bass;
-      return { playbackTime, playing, level, bass, beat, analysed: true };
+      const flux = spectralFlux / Math.max(1, visualAudioData.length);
+      const lowFlux = bassFlux / bassBins;
+      const energyDelta = level - visualAudioPreviousEnergy;
+      visualAudioPreviousEnergy = visualAudioPreviousEnergy * 0.82 + level * 0.18;
+      const onset = Math.max(0, Math.min(1, flux * 8 + lowFlux * 5.5));
+      const beat = Math.max(0, Math.min(1, onset * 0.82 + Math.max(0, energyDelta) * 5.5));
+      const activity = Math.max(0, Math.min(1, 0.3 + level * 0.5 + bass * 0.28 + beat * 0.72));
+      return { playbackTime, playing, level: activity, bass, beat, onset, analysed: true };
     }
-    if (!playing) visualAudioPreviousBass = 0;
+    if (!playing) {
+      visualAudioPreviousEnergy = 0;
+      visualAudioPreviousSpectrum = undefined;
+    }
     const fallbackBeat = playing ? (Math.sin(playbackTime * Math.PI * 4) + 1) * 0.5 : 0;
     return {
       playbackTime,
       playing,
-      level: playing ? 0.12 + fallbackBeat * 0.08 : 0,
-      bass: playing ? 0.1 + fallbackBeat * 0.1 : 0,
-      beat: playing ? fallbackBeat * 0.35 : 0,
+      level: playing ? 0.48 + fallbackBeat * 0.32 : 0,
+      bass: playing ? 0.42 + fallbackBeat * 0.28 : 0,
+      beat: playing ? 0.35 + fallbackBeat * 0.65 : 0,
+      onset: playing ? fallbackBeat : 0,
       analysed: false,
     };
   }
 
-  function visualRhythmInfluence(particle, now, audioState) {
-    if (!audioState.playing) return 0;
-    let influence = 0;
-    for (const point of visualRhythmPoints) {
-      const pointTime = now * 0.001 * point.speed + point.seed;
-      const pointX = 0.5 + Math.sin(pointTime * 1.13 + point.seed) * 0.42;
-      const pointY = 0.5 + Math.cos(pointTime * 0.77 + point.seed * 1.7) * 0.42;
-      const dx = particle.normalX - pointX;
-      const dy = particle.normalY - pointY;
-      const distance = dx * dx + dy * dy;
-      const radius = point.radius * (0.84 + audioState.beat * 0.55);
-      influence = Math.max(influence, Math.exp(-distance / Math.max(0.0001, radius * radius)));
+  function createVisualRhythmFrame(audioState) {
+    const strength = Math.max(0.55, Math.min(1.9,
+      0.42 + audioState.level * 0.58 + audioState.beat * 1.2,
+    ));
+    return {
+      time: audioState.playbackTime,
+      strength,
+      points: visualRhythmPoints.map(point => {
+        const pointTime = audioState.playbackTime * point.speed + point.seed;
+        return {
+          x: Math.sin(pointTime * 1.13 + point.seed) * 0.42,
+          y: Math.cos(pointTime * 0.77 + point.seed * 1.7) * 0.42,
+          radius: point.radius,
+          seed: point.seed,
+        };
+      }),
+    };
+  }
+
+  function visualRhythmMotion(particle, audioState, rhythmFrame) {
+    if (!audioState.playing) return { x: 0, y: 0, scale: 0 };
+    const x = particle.normalX - 0.5;
+    const y = particle.normalY - 0.5;
+    const distance = Math.sqrt(x * x + y * y);
+    const safeDistance = Math.max(0.001, distance);
+    const strength = rhythmFrame.strength;
+    const time = rhythmFrame.time;
+    const phase = particle.phase * 0.04;
+    if (visualSettings.rhythmEffect === 'wave') {
+      return {
+        x: Math.sin(time * 4.6 + particle.normalY * 16 + phase) * 0.18 * strength,
+        y: Math.sin(time * 3.8 + particle.normalX * 13 - phase) * 0.28 * strength,
+        scale: (0.08 + audioState.onset * 0.22) * (0.5 + particle.random * 0.5),
+      };
     }
-    return influence * (0.24 + audioState.level * 0.62 + audioState.beat * 0.74);
+    if (visualSettings.rhythmEffect === 'pulse') {
+      const pulse = (Math.sin(time * 3.2 + phase) + 1) * 0.5;
+      const radial = (0.08 + pulse * 0.16 + audioState.beat * 0.2) * strength;
+      return {
+        x: x * radial,
+        y: y * radial,
+        scale: radial * 1.6,
+      };
+    }
+    if (visualSettings.rhythmEffect === 'vortex') {
+      const rotation = (0.16 + audioState.beat * 0.28) * strength * (1 - distance * 0.7);
+      const radial = Math.sin(time * 2.8 + distance * 18 + phase) * 0.08 * strength;
+      return {
+        x: -y * rotation + (x / safeDistance) * radial,
+        y: x * rotation + (y / safeDistance) * radial,
+        scale: (0.08 + audioState.beat * 0.22) * (1 - distance * 0.45),
+      };
+    }
+    const ring = Math.sin(distance * 34 - time * 7.2 + phase);
+    const ringStrength = (0.14 + audioState.onset * 0.28 + audioState.beat * 0.2)
+      * Math.max(0.25, 1 - distance * 1.15) * strength;
+    let rippleX = (x / safeDistance) * ring * ringStrength;
+    let rippleY = (y / safeDistance) * ring * ringStrength;
+    for (const point of rhythmFrame.points) {
+      const pointDx = x - point.x;
+      const pointDy = y - point.y;
+      const pointDistance = Math.sqrt(pointDx * pointDx + pointDy * pointDy);
+      const pointWave = Math.sin(pointDistance * 30 - time * 6 + point.seed);
+      const pointFalloff = Math.max(0, 1 - pointDistance * 2.2) * point.radius * 2.8;
+      rippleX += (pointDx / Math.max(0.001, pointDistance)) * pointWave * pointFalloff * strength;
+      rippleY += (pointDy / Math.max(0.001, pointDistance)) * pointWave * pointFalloff * strength;
+    }
+    return {
+      x: rippleX,
+      y: rippleY,
+      scale: (0.1 + audioState.beat * 0.26) * (1 - distance * 0.42),
+    };
   }
 
   function drawVisualParticles(now) {
@@ -1244,19 +1350,21 @@
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, rect.width, rect.height);
     const audioState = readVisualAudioState(now);
+    const rhythmFrame = createVisualRhythmFrame(audioState);
     for (const particle of visualStageParticles) {
       const localPulse = audioState.playing
         ? (Math.sin(audioState.playbackTime * Math.PI * 4 + particle.phase) + 1) * 0.5
         : 0;
-      const influence = visualRhythmInfluence(particle, now, audioState);
-      const globalLift = audioState.bass * (1 - particle.normalY) * 2.8;
-      const upwardLift = influence * (4 + audioState.beat * 20) * (0.78 + particle.random * 0.44) + globalLift;
-      const driftX = Math.sin(now * 0.0011 + particle.phase) * (0.5 + audioState.level * 2.2);
-      const driftY = Math.cos(now * 0.0013 + particle.phase) * (0.35 + localPulse * 1.2);
-      const x = particle.baseX + driftX + influence * Math.sin(particle.phase) * 1.8;
-      const y = particle.baseY - upwardLift + driftY;
-      const pulse = 0.88 + localPulse * 0.12 + influence * 0.3;
-      const size = particle.baseSize * (0.92 + localPulse * 0.08 + influence * 0.44);
+      const motion = visualRhythmMotion(particle, audioState, rhythmFrame);
+      const driftX = Math.sin(now * 0.0011 + particle.phase) * (0.6 + audioState.level * 1.8);
+      const driftY = Math.cos(now * 0.0013 + particle.phase) * (0.4 + localPulse * 1.4);
+      const lift = audioState.playing
+        ? (0.025 + audioState.beat * 0.14) * (1 - particle.normalY) * (0.8 + particle.random * 0.4)
+        : 0;
+      const x = particle.baseX + motion.x * rect.width + driftX;
+      const y = particle.baseY + motion.y * rect.height - lift * rect.height + driftY;
+      const pulse = 0.84 + localPulse * 0.16 + motion.scale * 0.42;
+      const size = particle.baseSize * (0.94 + localPulse * 0.08 + motion.scale);
       context.globalAlpha = Math.max(0.18, Math.min(1, particle.alpha * pulse));
       if (visualStageImage) {
         context.drawImage(
