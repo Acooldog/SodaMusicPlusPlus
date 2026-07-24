@@ -41,6 +41,9 @@
   const visualTriggerMarker = 'data-soda-plugin-visual-trigger';
   const visualStageMarker = 'data-soda-plugin-mineradio-stage';
   const visualSettingsIconUrl = 'app://resources/soda-plugin-settings.png';
+  const visualFullscreenIconUrl = 'app://resources/soda-plugin-fullscreen.png';
+  const visualShrinkIconUrl = 'app://resources/soda-plugin-shrink.png';
+  const visualFullscreenMarker = 'data-soda-plugin-visual-fullscreen';
 
   // Domain layer: the download record is independent of DOM, bridge protocol and storage.
   function createDownloadRecord(input) {
@@ -268,6 +271,16 @@
   let visualAudioUnavailable = false;
   let visualAudioPreviousBass = 0;
   let visualResizeBound = false;
+  let visualFullscreenButton;
+  let visualFullscreenLayer;
+  let visualFullscreenCanvas;
+  let visualFullscreenParticles = [];
+  let visualFullscreenProgress = 0;
+  let visualFullscreenTarget = false;
+  let visualFullscreenAnimating = false;
+  let visualFullscreenTransitionFrom = 0;
+  let visualFullscreenTransitionStartedAt = 0;
+  const visualFullscreenTransitionDuration = 760;
   const visualRhythmPoints = [
     { seed: 0.17, speed: 0.82, radius: 0.13 },
     { seed: 1.31, speed: -0.67, radius: 0.16 },
@@ -693,6 +706,7 @@
       if (event.key === 'Escape') closeVisualDrawer();
     }, true);
     document.body.append(trigger, panel);
+    createVisualFullscreenButton();
     visualDrawer = {
       trigger,
       panel,
@@ -712,6 +726,221 @@
     return visualDrawer;
   }
 
+  function createVisualFullscreenButton() {
+    if (visualFullscreenButton) return visualFullscreenButton;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'soda-plugin-visual-fullscreen-button';
+    button.setAttribute(visualFullscreenMarker, '');
+    button.setAttribute('aria-label', '进入全屏歌词舞台');
+    button.setAttribute('aria-pressed', 'false');
+    button.title = '进入全屏歌词舞台';
+    const icon = document.createElement('img');
+    icon.alt = '';
+    icon.setAttribute('aria-hidden', 'true');
+    button.appendChild(icon);
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      toggleVisualFullscreen();
+    });
+    document.body.appendChild(button);
+    visualFullscreenButton = button;
+    syncVisualFullscreenButton();
+    return button;
+  }
+
+  function syncVisualFullscreenButton() {
+    if (!visualFullscreenButton) return;
+    const visible = Boolean(visibleLyricsHost()) && visualMode === visualModeKey;
+    visualFullscreenButton.hidden = !visible;
+    const fullscreen = visualFullscreenTarget || visualFullscreenProgress > 0.5;
+    const icon = visualFullscreenButton.querySelector('img');
+    if (icon) icon.src = fullscreen ? visualShrinkIconUrl : visualFullscreenIconUrl;
+    visualFullscreenButton.setAttribute('aria-pressed', String(fullscreen));
+    visualFullscreenButton.setAttribute('aria-label', fullscreen
+      ? '退出全屏歌词舞台'
+      : '进入全屏歌词舞台');
+    visualFullscreenButton.title = fullscreen
+      ? '退出全屏歌词舞台'
+      : '进入全屏歌词舞台';
+  }
+
+  function resizeVisualFullscreenCanvas() {
+    if (!visualFullscreenCanvas) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    visualFullscreenCanvas.width = Math.max(1, Math.floor(window.innerWidth * ratio));
+    visualFullscreenCanvas.height = Math.max(1, Math.floor(window.innerHeight * ratio));
+    visualFullscreenCanvas.style.width = `${window.innerWidth}px`;
+    visualFullscreenCanvas.style.height = `${window.innerHeight}px`;
+    visualFullscreenCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    if (visualFullscreenLayer && visualStageParticles.length) captureVisualFullscreenParticles();
+  }
+
+  function ensureVisualFullscreenLayer() {
+    if (visualFullscreenLayer && visualFullscreenCanvas) return;
+    visualFullscreenLayer = document.createElement('div');
+    visualFullscreenLayer.className = 'soda-plugin-mineradio-fullscreen-layer';
+    visualFullscreenLayer.setAttribute(visualFullscreenMarker, 'layer');
+    visualFullscreenCanvas = document.createElement('canvas');
+    visualFullscreenCanvas.className = 'soda-plugin-mineradio-fullscreen-canvas';
+    visualFullscreenLayer.appendChild(visualFullscreenCanvas);
+    document.body.appendChild(visualFullscreenLayer);
+    if (visualStageImageSource) {
+      visualFullscreenLayer.style.setProperty('--soda-plugin-cover-image', `url(${visualStageImageSource})`);
+    }
+    resizeVisualFullscreenCanvas();
+  }
+
+  function captureVisualFullscreenParticles() {
+    if (!visualStage || !visualStageParticles.length) return;
+    const stageRect = visualStage.getBoundingClientRect();
+    const sourceArea = Math.max(1, stageRect.width * stageRect.height);
+    const targetArea = Math.max(1, window.innerWidth * window.innerHeight);
+    const sizeScale = Math.max(1.8, Math.min(3.8, Math.sqrt(targetArea / sourceArea)));
+    visualFullscreenParticles = visualStageParticles.map(particle => ({
+      ...particle,
+      startX: stageRect.left + particle.baseX,
+      startY: stageRect.top + particle.baseY,
+      targetX: particle.normalX * window.innerWidth,
+      targetY: particle.normalY * window.innerHeight,
+      targetSize: Math.min(12, Math.max(particle.baseSize, particle.baseSize * sizeScale)),
+      delay: 0.12 + (particle.normalX * 0.5 + particle.normalY * 0.32) * 0.24 + particle.random * 0.12,
+      directionX: particle.normalX < 0.5 ? -1 : 1,
+      directionY: particle.normalY < 0.5 ? -1 : 1,
+    }));
+  }
+
+  function fullscreenEase(value) {
+    const clamped = Math.max(0, Math.min(1, value));
+    return clamped * clamped * (3 - 2 * clamped);
+  }
+
+  function applyVisualFullscreenProgress(progress) {
+    visualFullscreenProgress = Math.max(0, Math.min(1, progress));
+    if (visualFullscreenLayer) {
+      visualFullscreenLayer.style.opacity = String(0.12 + visualFullscreenProgress * 0.88);
+      visualFullscreenLayer.style.setProperty('--soda-plugin-fullscreen-progress', String(visualFullscreenProgress));
+    }
+    if (visualStage) visualStage.style.opacity = String(1 - visualFullscreenProgress);
+    const host = visibleLyricsHost();
+    if (host) {
+      host.classList.toggle('soda-plugin-mineradio-fullscreen-host', visualFullscreenTarget || visualFullscreenProgress > 0);
+      host.style.setProperty('--soda-plugin-fullscreen-lyrics-opacity', String(
+        Math.max(0, Math.min(1, (visualFullscreenProgress - 0.18) / 0.58)),
+      ));
+    }
+    syncVisualFullscreenButton();
+  }
+
+  function finishVisualFullscreenTransition() {
+    visualFullscreenAnimating = false;
+    visualFullscreenProgress = visualFullscreenTarget ? 1 : 0;
+    if (visualFullscreenTarget) {
+      applyVisualFullscreenProgress(1);
+      return;
+    }
+    document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
+      host.classList.remove('soda-plugin-mineradio-fullscreen-host');
+      host.style.removeProperty('--soda-plugin-fullscreen-lyrics-opacity');
+    });
+    if (visualFullscreenLayer) visualFullscreenLayer.remove();
+    visualFullscreenLayer = undefined;
+    visualFullscreenCanvas = undefined;
+    visualFullscreenParticles = [];
+    if (visualStage) visualStage.style.opacity = '1';
+    syncVisualFullscreenButton();
+  }
+
+  function clearVisualFullscreenTransition() {
+    visualFullscreenAnimating = false;
+    visualFullscreenTarget = false;
+    visualFullscreenProgress = 0;
+    document.querySelectorAll('.soda-plugin-mineradio-fullscreen-host').forEach(host => {
+      host.classList.remove('soda-plugin-mineradio-fullscreen-host');
+      host.style.removeProperty('--soda-plugin-fullscreen-lyrics-opacity');
+    });
+    if (visualFullscreenLayer) visualFullscreenLayer.remove();
+    visualFullscreenLayer = undefined;
+    visualFullscreenCanvas = undefined;
+    visualFullscreenParticles = [];
+    if (visualStage) visualStage.style.opacity = '1';
+    syncVisualFullscreenButton();
+  }
+
+  function toggleVisualFullscreen() {
+    if (visualMode !== visualModeKey || !visibleLyricsHost()) return;
+    const target = !visualFullscreenTarget;
+    if (target) {
+      ensureVisualFullscreenLayer();
+      if (!visualFullscreenParticles.length) captureVisualFullscreenParticles();
+      if (visualStageImageSource) {
+        visualFullscreenLayer.style.setProperty('--soda-plugin-cover-image', `url(${visualStageImageSource})`);
+      }
+    }
+    visualFullscreenTarget = target;
+    visualFullscreenTransitionFrom = visualFullscreenProgress;
+    visualFullscreenTransitionStartedAt = performance.now();
+    visualFullscreenAnimating = true;
+    if (target) {
+      const host = visibleLyricsHost();
+      host?.classList.add('soda-plugin-mineradio-fullscreen-host');
+    }
+    syncVisualFullscreenButton();
+    debugLog('visual-fullscreen-transition', { target });
+    if (!visualStageFrame) visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
+  }
+
+  function drawVisualFullscreenLayer(now) {
+    if (!visualFullscreenLayer || !visualFullscreenCanvas) return;
+    if (visualFullscreenAnimating) {
+      const targetProgress = visualFullscreenTarget ? 1 : 0;
+      const distance = Math.abs(targetProgress - visualFullscreenTransitionFrom);
+      const duration = Math.max(240, visualFullscreenTransitionDuration * distance);
+      const elapsed = Math.min(1, (now - visualFullscreenTransitionStartedAt) / duration);
+      const progress = visualFullscreenTransitionFrom
+        + (targetProgress - visualFullscreenTransitionFrom) * fullscreenEase(elapsed);
+      applyVisualFullscreenProgress(progress);
+      if (elapsed >= 1) finishVisualFullscreenTransition();
+    }
+    if (!visualFullscreenLayer || !visualFullscreenCanvas) return;
+    const context = visualFullscreenCanvas.getContext('2d');
+    context.imageSmoothingEnabled = false;
+    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    context.fillStyle = `rgba(0, 0, 0, ${0.3 + visualFullscreenProgress * 0.34})`;
+    context.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    for (const particle of visualFullscreenParticles) {
+      const localProgress = Math.max(0, Math.min(1,
+        (visualFullscreenProgress - particle.delay) / Math.max(0.001, 1 - particle.delay),
+      ));
+      const eased = fullscreenEase(localProgress);
+      const directionalWave = Math.sin(localProgress * Math.PI) * (1 - localProgress) * 22;
+      const x = particle.startX + (particle.targetX - particle.startX) * eased
+        + particle.directionX * directionalWave;
+      const y = particle.startY + (particle.targetY - particle.startY) * eased
+        + particle.directionY * directionalWave * 0.68;
+      const size = particle.baseSize + (particle.targetSize - particle.baseSize) * eased;
+      const alpha = Math.max(0.08, particle.alpha * (0.28 + eased * 0.72));
+      context.globalAlpha = Math.min(1, alpha);
+      if (visualStageImage) {
+        context.drawImage(
+          visualStageImage,
+          particle.sampleX,
+          particle.sampleY,
+          particle.sampleWidth,
+          particle.sampleHeight,
+          x,
+          y,
+          size,
+          size,
+        );
+      } else {
+        context.fillStyle = '#d8d8d8';
+        context.fillRect(x, y, size, size);
+      }
+    }
+    context.globalAlpha = 1;
+  }
+
   function resizeVisualStage() {
     if (!visualStageCanvas || !visualStage) return;
     if (visualStageCoverElement?.isConnected) positionVisualStage(visualStageCoverElement);
@@ -722,10 +951,12 @@
     visualStageCanvas.style.width = `${rect.width}px`;
     visualStageCanvas.style.height = `${rect.height}px`;
     visualStageCanvas.getContext('2d').setTransform(ratio, 0, 0, ratio, 0, 0);
+    resizeVisualFullscreenCanvas();
     if (visualStageImage) buildCoverParticles(visualStageImage);
   }
 
   function stopVisualStage() {
+    clearVisualFullscreenTransition();
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
     visualStageFrame = undefined;
     visualStageLastFrame = 0;
@@ -928,6 +1159,7 @@
       }
     }
     context.globalAlpha = 1;
+    drawVisualFullscreenLayer(now);
     visualStageFrame = window.requestAnimationFrame(drawVisualParticles);
   }
 
@@ -968,6 +1200,7 @@
         if (visualStageImageSource !== source) return;
         visualStageImage = image;
         buildCoverParticles(image);
+        if (visualFullscreenTarget || visualFullscreenAnimating) captureVisualFullscreenParticles();
       };
       image.onerror = () => {
         if (visualStageImageSource === source) {
@@ -1008,6 +1241,11 @@
     const drawer = createVisualDrawer();
     const visible = Boolean(host);
     drawer.trigger.hidden = !visible;
+    if (visualFullscreenButton) {
+      visualFullscreenButton.hidden = !visible || visualMode !== visualModeKey;
+      visualFullscreenButton.style.top = '48px';
+      visualFullscreenButton.style.right = '20px';
+    }
     if (!visible) closeVisualDrawer();
     if (visible) {
       const rect = host.getBoundingClientRect();
