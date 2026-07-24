@@ -1,7 +1,7 @@
   function createAudioDialog() {
     if (audioDialog) return audioDialog;
     const mask = document.createElement('div');
-    mask.className = 'dialog-mask soda-plugin-audio-dialog';
+    mask.className = 'overlay dialog-mask soda-plugin-audio-dialog';
     mask.setAttribute('data-soda-plugin-audio-dialog', '');
     mask.hidden = true;
     const dialog = document.createElement('div');
@@ -11,19 +11,19 @@
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-labelledby', 'soda-plugin-audio-dialog-title');
     const header = document.createElement('div');
-    header.className = 'soda-plugin-native-dialog-header';
+    header.className = 'header soda-plugin-native-dialog-header';
     const title = document.createElement('div');
-    title.className = 'soda-plugin-native-dialog-title';
+    title.className = 'title soda-plugin-native-dialog-title';
     title.id = 'soda-plugin-audio-dialog-title';
     title.textContent = '\u81ea\u5b9a\u4e49\u97f3\u6548';
     const close = document.createElement('button');
     close.type = 'button';
-    close.className = 'soda-plugin-native-dialog-close';
+    close.className = 'close icon soda-plugin-native-dialog-close';
     close.setAttribute('aria-label', '\u5173\u95ed');
     close.textContent = '\u00d7';
     header.append(title, close);
     const body = document.createElement('div');
-    body.className = 'soda-plugin-audio-dialog-body';
+    body.className = 'content soda-plugin-audio-dialog-body';
 
     const equalizerTitle = document.createElement('div');
     equalizerTitle.className = 'soda-plugin-audio-section-title';
@@ -148,10 +148,10 @@
     ambience.addEventListener('change', () => updateAudioSetting('ambience', ambience.value));
     ambienceRow.append(ambienceLabel, ambience);
     const footer = document.createElement('div');
-    footer.className = 'soda-plugin-native-dialog-footer';
+    footer.className = 'footer soda-plugin-native-dialog-footer';
     const done = document.createElement('button');
     done.type = 'button';
-    done.className = 'soda-plugin-audio-save';
+    done.className = 'button confirm-button info soda-plugin-audio-save';
     done.textContent = '\u5b8c\u6210';
     footer.appendChild(done);
     body.append(equalizerTitle, nativeEffectRow, presetRow, bands, enhanceTitle, enhanceGrid, ambienceRow, footer);
