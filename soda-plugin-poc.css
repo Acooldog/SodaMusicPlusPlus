@@ -856,15 +856,6 @@
   opacity: 0.92;
 }
 
-.soda-plugin-mineradio-lyric-particles {
-  position: fixed !important;
-  z-index: 10012 !important;
-  pointer-events: none !important;
-  overflow: visible;
-  display: block;
-  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.24));
-}
-
 .soda-plugin-mineradio-fullscreen-canvas {
   position: fixed !important;
   z-index: 10014 !important;
@@ -888,11 +879,6 @@
   cursor: move;
   pointer-events: auto !important;
   touch-action: none;
-}
-
-.soda-plugin-particle-lyric-source {
-  color: transparent !important;
-  text-shadow: none !important;
 }
 
 .soda-plugin-mineradio-host.soda-plugin-mineradio-fullscreen-host {
@@ -932,6 +918,16 @@
   background: transparent !important;
   background-image: none !important;
   pointer-events: none !important;
+}
+
+.soda-plugin-mineradio-cover-replacement {
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  background-image: none !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
 }
 
 .soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
