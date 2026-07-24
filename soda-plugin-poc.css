@@ -930,6 +930,12 @@
   opacity: 0 !important;
 }
 
+.soda-plugin-native-visual-suppressed,
+.soda-plugin-native-cover-context-suppressed {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 .soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
 .soda-plugin-mineradio-host [class*="lyrics"] [class*="active"],
 .soda-plugin-mineradio-host [class*="lyric"].active,
