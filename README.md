@@ -1,129 +1,72 @@
 # QiShuiMusicPlugins
 
-Local plugin PoC for the authorized development and testing of the Soda Music
-Windows client.
+面向已获得授权的汽水音乐 Windows 客户端本地开发与测试的插件项目。
 
-## Source
+## 项目文件
 
-- `src/entry.js`: named runtime-chunk manifest used by the build entry.
-- `src/presentation/plugin-runtime.js`: presentation composition manifest.
-- `src/presentation/runtime/`: cohesive renderer chunks split by feature.
-- `src/style/`: cohesive CSS parts; `soda-plugin-poc.css` is the style entry part.
-- `src/bridge/entry.js`: loopback-only bridge composition root.
-- `qishui-start-bridge.vbs`: starts only the local bridge from the plugin item.
-- `qishui-shortcut-launcher.vbs`: starts the helper and then the Soda Music launcher.
+- `src/entry.js`：构建入口使用的运行时模块清单。
+- `src/presentation/plugin-runtime.js`：表现层组合清单。
+- `src/presentation/runtime/`：按功能拆分的渲染器模块。
+- `src/style/`：按功能拆分的样式文件，其中 `soda-plugin-poc.css` 是样式入口部分。
+- `src/bridge/entry.js`：仅监听本机回环地址的桥接组合入口。
+- `qishui-start-bridge.vbs`：从插件设置中启动本地桥接。
+- `qishui-shortcut-launcher.vbs`：启动桥接辅助程序并启动汽水音乐。
 
-The `debug/` directory is reserved for local test pages, cache samples, and
-recovered media. It is ignored by Git. Do not force-add files from that
-directory.
+`debug/` 用于存放本地测试页面、缓存样本和恢复后的媒体文件，已加入 Git 忽略规则。不要使用强制参数将该目录中的文件加入仓库。
 
-## Authorized use only
+## 授权使用
 
-This project is intended only for users who have the necessary authorization
-to inspect and process the local client data involved. It is a local client
-plugin and does not authorize access to Soda Music servers, accounts, APIs,
-or copyrighted media.
+本项目仅面向已经获得必要授权、可以检查和处理相关本地客户端数据的使用者。它是本地客户端插件，不代表可以访问汽水音乐服务器、账号、接口或受版权保护的媒体内容。
 
-Do not use this project to bypass access controls, obtain content without
-permission, or distribute cached or recovered media. You are responsible for
-the legality of your use, the content you process, and any required consent
-from the relevant rights holders.
+不得使用本项目绕过访问控制、获取未经许可的内容，或分发缓存和恢复后的媒体。使用者应自行负责数据处理的合法性、内容权利以及所需的授权和同意。
 
-The project does not intentionally upload audio, cache files, account data, or
-credentials. Do not commit such data to this repository. The repository
-ignore rules cover the debug directory, cache blobs, and common media formats,
-but the ignore rules are not a substitute for checking a change before
-committing it.
+项目不会主动上传音频、缓存、账号信息或凭据。不要将这些数据提交到仓库。仓库的忽略规则覆盖调试目录、缓存文件和常见媒体格式，但忽略规则不能替代提交前的人工检查。
 
-## Local bridge
+## 本地桥接
 
-The client package used for this PoC has a compiled native main process and does
-not expose a custom `soda-plugin://` protocol handler. The plugin therefore uses
-`src/bridge/entry.js` as a local-only bridge on `127.0.0.1:18765`. It starts
-only from the desktop shortcut through `qishui-shortcut-launcher.vbs`, invokes
-the authorized local cache-recovery script, and does not provide a public or
-server-facing endpoint. Keep the bridge and the client on the same machine.
+本项目使用的客户端包包含编译后的原生主进程，并未提供自定义 `soda-plugin://` 协议处理器。因此插件通过 `src/bridge/entry.js` 使用只监听 `127.0.0.1:18765` 的本地桥接。桥接只应由桌面快捷方式通过 `qishui-shortcut-launcher.vbs` 启动，并调用已经授权的本地缓存恢复脚本，不提供公开或面向服务器的接口。桥接和客户端必须运行在同一台机器上。
 
-The desktop shortcut must target `qishui-shortcut-launcher.vbs` through
-`wscript.exe`; launching the client executable directly will not start the
-bridge. Node.js is required at `C:\Program Files\nodejs\node.exe`.
+桌面快捷方式必须通过 `wscript.exe` 指向 `qishui-shortcut-launcher.vbs`。直接启动客户端可执行文件不会启动桥接。Node.js 必须安装在 `C:\Program Files\nodejs\node.exe`。
 
-## Renderer debugging
+## 渲染器调试
 
-`qishui-shortcut-launcher.vbs` starts the client with Soda Music's
-`--dangerously-enable-top-secret-devtool` switch and the plugin requests the
-detached DevTools window once during startup. If it does not appear, open
-`View` and choose `DevTools` to inspect the renderer and plugin logs. Do not
-launch the client executable directly, because that skips the bridge setup and
-the debugging switch.
+`qishui-shortcut-launcher.vbs` 会使用汽水音乐的 `--dangerously-enable-top-secret-devtool` 参数启动客户端，插件会在启动时请求打开独立的开发者工具窗口。如果窗口没有出现，可以在客户端菜单中打开“查看”并选择“开发者工具”，检查渲染器和插件日志。不要直接启动客户端可执行文件，因为这样会跳过桥接和调试参数。
 
-The plugin settings page also exposes a bridge status row. Clicking it starts
-`qishui-start-bridge.vbs` through the client external-URL service when the
-bridge is not running, then checks the loopback health endpoint.
+插件设置页也提供桥接状态项。桥接未运行时，点击该项会通过客户端的外部链接服务启动 `qishui-start-bridge.vbs`，随后检查本机健康状态接口。
 
-The bridge exposes `/events` as a Server-Sent Events stream for download jobs.
-It reports `download-started`, `download-progress`, `download-completed`, and
-`download-failed` events. The plugin renders these events in the sidebar item
-`下载列表`, with separate `正在下载` and `下载完成` tabs.
+桥接通过 `/events` 提供下载任务的服务器推送事件流，事件包括 `download-started`、`download-progress`、`download-completed` 和 `download-failed`。插件会在侧边栏的“下载列表”中显示事件，并分为“正在下载”和“下载完成”两个分栏。
 
-## Build
+## 构建
 
-Install the development dependency once, then rebuild the browser entry after
-source changes:
+首次使用时安装开发依赖，修改源码后重新构建浏览器入口：
 
 ```text
 npm install
 npm run build:plugin
 ```
 
-The generated `build/soda-plugin-poc.js` and `build/soda-plugin-poc.css` are the
-only browser resources loaded by the client. The build concatenates the CSS
-parts into the client resource name `soda-plugin-poc.css`. The `build/` and
-`.vscode/` directories are intentionally ignored and must not be committed.
+客户端实际加载的浏览器资源是 `build/soda-plugin-poc.js` 和 `build/soda-plugin-poc.css`。构建过程会把样式部分合并为客户端读取的 `soda-plugin-poc.css`。`build/` 和 `.vscode/` 已加入忽略规则，不得提交。
 
-## Legal and license notice
+## 法律与许可声明
 
-The project uses GPL v3.0 as a baseline and adds a restriction against
-commercial use. Without prior written permission from the copyright holder,
-do not sell, rent, sublicense, provide a paid service based on, or otherwise
-use this project commercially.
+本项目以 GPL v3.0 为基础，同时增加非商业使用限制。未经版权所有者书面许可，不得销售、出租、再许可、提供收费服务，或以其他方式将本项目用于商业用途。
 
-Important: the standard GNU GPL permits commercial use. Therefore this
-repository is not an unmodified standard GPL release. The additional
-non-commercial restriction is part of the project license notice in `LICENSE`.
-If standard GPL compatibility is required, use a release explicitly marked as
-standard GPL or obtain separate written permission from the copyright holder.
+需要特别说明的是，标准 GNU GPL 允许商业使用，因此本仓库不是未修改的标准 GPL 发布版本。非商业限制属于 `LICENSE` 中的项目许可声明。如果需要标准 GPL 兼容性，应使用明确标注为标准 GPL 的版本，或另行取得版权所有者的书面许可。
 
-This project is not affiliated with, sponsored by, or endorsed by Soda Music,
-ByteDance, or any related rights holder. Product names and trademarks remain
-the property of their respective owners. This notice is not legal advice; seek
-qualified legal advice for a distribution or commercial-use decision.
+本项目与汽水音乐、字节跳动或相关权利主体没有隶属、赞助或认可关系。产品名称和商标归其各自权利人所有。本声明不是法律意见，涉及分发或商业使用时应咨询专业法律人士。
 
-## Disclaimer
+## 免责声明
 
-The project is provided on an "AS IS" basis without warranties to the maximum
-extent permitted by law. The authors are not responsible for data loss,
-client damage, account actions, copyright claims, or other consequences
-arising from its use. Back up local data and verify the result before relying
-on it.
+本项目在法律允许的最大范围内按现状提供，不附带任何明示或默示保证。作者不对数据丢失、客户端损坏、账号处置、版权争议或其他使用后果承担责任。使用前请备份本地数据，并在正式使用前自行验证结果。
 
-## Architecture
+## 架构
 
-The project uses a three-layer architecture, with presentation files kept
-below roughly 300 lines and split at feature boundaries:
+项目采用三层宏观架构，并要求表现层文件按功能边界拆分，原则上不超过 300 行：
 
-- Presentation: Soda settings, the lyrics-mode drawer, the download list, and native-looking notifications.
-- Application: download use cases, cache-restore orchestration, progress state transitions, and error feedback.
-- Infrastructure: loopback HTTP/SSE, Soda transport calls, persistence, child processes, and FFmpeg adapters.
+- 表现层：汽水设置页、歌词模式抽屉、下载列表和原生风格提示。
+- 应用层：下载用例、缓存恢复编排、进度状态转换和错误反馈。
+- 基础设施层：本机 HTTP/SSE、汽水传输调用、持久化、子进程和 FFmpeg 适配器。
 
-`src/bridge/entry.js` is the bridge composition root. Its implementations
-are under `src/bridge/`. The plugin source is organized into domain records,
-application services, infrastructure gateways, and presentation controllers.
-The build bundles those modules before runtime, so the client still loads one
-browser entry and does not need a module loader.
+`src/bridge/entry.js` 是桥接组合入口，具体实现位于 `src/bridge/`。插件源码按领域记录、应用服务、基础设施网关和表现层控制器组织。构建过程会在运行前合并这些模块，因此客户端只加载一个浏览器入口，不需要额外的模块加载器。
 
-The lightweight Mineradio visual mode is an independent implementation that
-only takes interaction and presentation direction from the public Mineradio
-project. This repository does not copy its code and does not add Mineradio as a
-runtime dependency. The particle layer caps its draw count and frame rate, and
-automatically falls back to Soda's native lyrics view when the host is absent.
+轻量歌词视觉模式是独立实现，只参考公开 Mineradio 项目的交互和呈现方向，不复制其代码，也不将 Mineradio 作为运行时依赖。粒子层限制绘制数量和帧率，宿主歌词不可用时自动回退到汽水音乐原生歌词视图。
