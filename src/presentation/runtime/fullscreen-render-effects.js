@@ -23,84 +23,68 @@
     context.restore();
   }
 
+  function drawVisualFullscreenCoverParticles(context, rect, now, audioState) {
+    if (!visualStageImage || !visualStageParticles.length) return false;
+    const beat = audioState?.beat || 0;
+    const pulse = audioState?.pulse || 0;
+    const time = now * 0.001;
+    const stageRect = visualStage?.getBoundingClientRect();
+    const scale = stageRect?.width > 0 ? rect.width / stageRect.width : 1;
+    const stride = visualStageParticles.length > 5600 ? 2 : 1;
+    context.save();
+    context.globalCompositeOperation = 'source-over';
+    context.beginPath();
+    const radius = Math.min(34, rect.width * 0.1);
+    context.roundRect(rect.left, rect.top, rect.width, rect.height, radius);
+    context.clip();
+    for (let index = 0; index < visualStageParticles.length; index += stride) {
+      const particle = visualStageParticles[index];
+      const nx = particle.normalX - 0.5;
+      const ny = particle.normalY - 0.5;
+      const arc = Math.max(0, 1 - nx * nx * 3.2 - ny * ny * 1.35);
+      const depth = Math.sqrt(arc);
+      const wave = Math.sin(time * 4.8 + particle.phase + particle.normalX * 8.2);
+      const lift = (beat * 0.16 + pulse * 0.08) * depth * (0.45 + particle.random * 0.55);
+      const perspective = 0.86 + depth * 0.18;
+      const x = rect.left + rect.width * (0.5 + nx * perspective)
+        + Math.sin(time * 1.25 + particle.phase) * (1.2 + beat * 3.4) * depth;
+      const y = rect.top + rect.height * (0.5 + ny * perspective - lift)
+        + wave * (0.8 + beat * 2.8) * depth;
+      const size = Math.max(1, particle.baseSize * scale * (0.78 + depth * 0.52 + beat * 0.34));
+      const alpha = Math.max(0.2, Math.min(1, particle.alpha * (0.86 + depth * 0.2)));
+      context.globalAlpha = alpha;
+      context.drawImage(
+        visualStageImage,
+        particle.sampleX,
+        particle.sampleY,
+        particle.sampleWidth,
+        particle.sampleHeight,
+        x - size * 0.5,
+        y - size * 0.5,
+        size,
+        size,
+      );
+    }
+    context.restore();
+    context.save();
+    context.globalCompositeOperation = 'lighter';
+    context.globalAlpha = 0.14 + beat * 0.08;
+    context.strokeStyle = 'rgba(220, 255, 247, 0.72)';
+    context.lineWidth = 1;
+    context.roundRect(rect.left, rect.top, rect.width, rect.height, radius);
+    context.stroke();
+    context.restore();
+    return true;
+  }
+
   function drawVisualFullscreenReferenceCover(context, layout, now, audioState) {
     const width = visualFullscreenCanvasWidth;
     const height = visualFullscreenCanvasHeight;
     const rect = visualFullscreenReferenceCoverLayout(width, height, layout);
     visualFullscreenReferenceCoverRect = rect;
     if (visualSelectedKind === 'reference-cover') updateVisualSelectionBox();
-    const time = now * 0.001;
-    const beat = audioState?.beat || 0;
-    const pulse = audioState?.pulse || 0;
-    const radius = Math.min(34, rect.width * 0.1);
-    const roundedPath = () => {
-      context.beginPath();
-      context.moveTo(rect.left + radius, rect.top);
-      context.lineTo(rect.left + rect.width - radius, rect.top);
-      context.quadraticCurveTo(rect.left + rect.width, rect.top, rect.left + rect.width, rect.top + radius);
-      context.lineTo(rect.left + rect.width, rect.top + rect.height - radius);
-      context.quadraticCurveTo(rect.left + rect.width, rect.top + rect.height, rect.left + rect.width - radius, rect.top + rect.height);
-      context.lineTo(rect.left + radius, rect.top + rect.height);
-      context.quadraticCurveTo(rect.left, rect.top + rect.height, rect.left, rect.top + rect.height - radius);
-      context.lineTo(rect.left, rect.top + radius);
-      context.quadraticCurveTo(rect.left, rect.top, rect.left + radius, rect.top);
-      context.closePath();
-    };
-    context.save();
-    context.globalCompositeOperation = 'source-over';
-    context.shadowColor = 'rgba(0, 0, 0, 0.34)';
-    context.shadowBlur = 28 + beat * 18;
-    context.shadowOffsetY = 12;
-    const coverGradient = context.createLinearGradient(rect.left, rect.top, rect.right || rect.left + rect.width, rect.top + rect.height);
-    coverGradient.addColorStop(0, 'rgba(22, 37, 45, 0.98)');
-    coverGradient.addColorStop(0.54, 'rgba(13, 24, 31, 0.98)');
-    coverGradient.addColorStop(1, 'rgba(4, 12, 17, 0.99)');
-    roundedPath();
-    context.fillStyle = coverGradient;
-    context.fill();
-    context.shadowColor = 'transparent';
-    roundedPath();
-    context.clip();
-    if (visualStageImage) {
-      context.save();
-      context.globalAlpha = 0.16;
-      context.filter = 'blur(8px) saturate(0.78) brightness(0.68)';
-      context.drawImage(visualStageImage, rect.left, rect.top, rect.width, rect.height);
-      context.restore();
-    }
-    context.globalCompositeOperation = 'lighter';
-    for (let index = 0; index < visualFullscreenParticles.length; index += 2) {
-      const particle = visualFullscreenParticles[index];
-      const lane = Math.floor(particle.lane * 5);
-      const local = (particle.lane * 5) % 1;
-      const flow = (particle.phase + time * (0.018 + particle.depth * 0.026)) % 1;
-      const edge = Math.sin(Math.PI * flow);
-      const x = rect.left + (flow - 0.5) * rect.width * 1.18 + Math.sin(time * 0.8 + particle.seed) * 4;
-      const curve = Math.sin(flow * Math.PI * 2.1 + particle.seed + time * 0.32);
-      const y = rect.top + rect.height * 0.5
-        + (lane - 2) * rect.height * 0.12
-        + curve * rect.height * (0.12 + particle.depth * 0.11)
-        + (local - 0.5) * rect.height * 0.12;
-      const size = Math.max(1, particle.size * (0.8 + edge * 1.2 + beat * 0.52 + pulse * 0.22));
-      const glow = context.createRadialGradient(x, y, 0, x, y, size * 4.2);
-      glow.addColorStop(0, 'rgba(255, 240, 184, 0.92)');
-      glow.addColorStop(0.36, 'rgba(156, 255, 223, 0.7)');
-      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      context.globalAlpha = 0.2 + edge * 0.46 + particle.depth * 0.16;
-      context.fillStyle = glow;
-      context.beginPath();
-      context.arc(x, y, size * 4.2, 0, Math.PI * 2);
-      context.fill();
-    }
-    context.restore();
-    context.save();
-    context.globalCompositeOperation = 'lighter';
-    context.globalAlpha = 0.42 + beat * 0.12;
-    context.strokeStyle = 'rgba(190, 255, 238, 0.72)';
-    context.lineWidth = 1;
-    roundedPath();
-    context.stroke();
-    context.restore();
+    drawVisualFullscreenCoverParticles(context, rect, now, audioState);
+    return;
   }
 
   function drawVisualFullscreenMineradio(now, audioState) {

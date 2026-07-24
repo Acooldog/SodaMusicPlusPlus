@@ -32,15 +32,18 @@
     nativeEffectRow.className = 'soda-plugin-audio-select-row';
     const nativeEffectLabel = document.createElement('span');
     nativeEffectLabel.textContent = '\u6c7d\u6c34\u539f\u751f\u97f3\u6548';
-    const nativeEffect = document.createElement('select');
+    const nativeEffect = document.createElement('button');
+    nativeEffect.type = 'button';
+    nativeEffect.className = 'setting-menu-item soda-plugin-audio-native-effect';
     nativeEffect.setAttribute('data-soda-plugin-audio-native-effect', '');
-    nativeAudioEffectOptions.forEach(([value, labelText]) => {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = labelText;
-      nativeEffect.appendChild(option);
+    const nativeEffectValue = document.createElement('span');
+    nativeEffectValue.className = 'soda-plugin-audio-native-effect-value';
+    nativeEffect.appendChild(nativeEffectValue);
+    nativeEffect.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      openNativeAudioEffectMenu();
     });
-    nativeEffect.addEventListener('change', () => updateAudioSetting('nativeEffect', nativeEffect.value));
     nativeEffectRow.append(nativeEffectLabel, nativeEffect);
     const presetRow = document.createElement('div');
     presetRow.className = 'soda-plugin-audio-preset-row';
@@ -86,11 +89,13 @@
       const selected = audioPresetOptions.find(option => option.key === preset.value);
       if (!selected) return;
       audioSettings.preset = selected.key;
+      audioSettings.customEnabled = true;
       audioSettings.bands = selected.values.slice();
       saveAudioSettings();
       updateAudioDialogValues();
     });
     savePreset.addEventListener('click', () => {
+      audioSettings.customEnabled = true;
       saveAudioSettings();
       showPluginToast('\u81ea\u5b9a\u4e49\u97f3\u6548\u5df2\u4fdd\u5b58', true);
     });

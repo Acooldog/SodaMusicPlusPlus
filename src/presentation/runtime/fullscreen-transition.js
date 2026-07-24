@@ -62,8 +62,8 @@
     }
   }
 
-  function requestWindowDevTools() {
-    if (devToolsAutoOpenRequested) return false;
+  function requestWindowDevTools(force = false) {
+    if (devToolsAutoOpenRequested && !force) return false;
     const transport = window.transportPort;
     if (!transport || typeof transport.sendTransport !== 'function') return false;
     const requestId = `qishui-window-devtools-${Date.now()}-${Math.random().toString(36).slice(2)}`;

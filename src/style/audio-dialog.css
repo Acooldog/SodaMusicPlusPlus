@@ -114,6 +114,25 @@
   font: inherit;
 }
 
+.soda-plugin-audio-native-effect {
+  min-height: 30px;
+  justify-content: space-between;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 7px;
+  background: rgba(15, 15, 17, 0.6);
+  color: #f4f4f4;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.soda-plugin-audio-native-effect:hover,
+.soda-plugin-audio-native-effect:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
 .soda-plugin-audio-save {
   min-width: 62px;
   height: 30px;

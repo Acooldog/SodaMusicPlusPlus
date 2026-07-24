@@ -127,6 +127,21 @@
       event.stopPropagation();
       openAudioDialog();
     });
+    section.querySelector(`[${rowMarker}="devtools"]`)?.addEventListener('click', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'enabled', label: '\u5f00\u542f' },
+        { key: 'disabled', label: '\u5173\u95ed' },
+      ], state.devTools ? 'enabled' : 'disabled', key => {
+        state.devTools = key === 'enabled';
+        if (!state.devTools) devToolsAutoOpenRequested = false;
+        saveState();
+        updateSettingValues(section);
+        debugLog('devtools-toggle', { enabled: state.devTools });
+        showPluginToast(`\u5f00\u53d1\u8005\u8c03\u8bd5\u5de5\u5177\u5df2${state.devTools ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
+        if (state.devTools) requestWindowDevTools(true);
+      });
+    });
   }
 
   function bindAuthorSettingsRows(section) {

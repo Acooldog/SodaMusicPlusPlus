@@ -1,4 +1,4 @@
-  const version = '11';
+  const version = '12';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -20,7 +20,6 @@
   const sidebarSectionMarker = 'data-soda-plugin-download-section';
   const sidebarItemMarker = 'data-soda-plugin-download-item';
   const downloadPageMarker = 'data-soda-plugin-download-page';
-  const topSettingsMarker = 'data-soda-plugin-top-settings';
   const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'adapt', 'adapt_lower', 'adapt_lowest'];
   const qualityLabels = {
     medium: '\u6807\u51c6\u97f3\u8d28',
@@ -60,7 +59,6 @@
   const visualDrawerMarker = 'data-soda-plugin-visual-drawer';
   const visualTriggerMarker = 'data-soda-plugin-visual-trigger';
   const visualStageMarker = 'data-soda-plugin-mineradio-stage';
-  const visualSettingsIconUrl = 'app://resources/soda-plugin-settings.png';
   const visualFullscreenIconUrl = 'app://resources/soda-plugin-fullscreen.png';
   const visualShrinkIconUrl = 'app://resources/soda-plugin-shrink.png';
   const visualFullscreenMarker = 'data-soda-plugin-visual-fullscreen';
@@ -84,6 +82,7 @@
 
   const settingsStore = createSettingsStore(window.localStorage, storageKey, {
     enabled: false,
+    devTools: false,
     quality: 'highest',
     directory: 'C:/QiShuiDownload',
   }, qualityLabels);
@@ -102,7 +101,6 @@
   let bridgeStatusTimer;
   let devToolsAutoOpenRequested = false;
   let downloadController;
-  let topSettingsButton;
   let taskbarController;
   let visualDrawer;
   let visualMode = loadVisualMode();

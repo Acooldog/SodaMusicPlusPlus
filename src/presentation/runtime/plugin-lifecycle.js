@@ -1,6 +1,5 @@
   function mountPlugin() {
-    requestWindowDevTools();
-    ensureTopSettingsButton();
+    document.querySelectorAll('[data-soda-plugin-top-settings]').forEach(node => node.remove());
     getDownloadController().mount();
     const ui = getSettingsUi();
     if (!ui) return;
@@ -27,10 +26,12 @@
     ];
     navEntries.forEach(([key, label, section]) => {
       let navItem = ui.nav.querySelector(`[${navMarker}][data-soda-plugin-nav-key="${key}"]`);
-      if (!navItem) {
+      if (!navItem || navItem.dataset.sodaPluginNavVersion !== version) {
+        navItem?.remove();
         navItem = scopedElement('div', settingScope, 'nav-item soda-plugin-sub-nav-item');
         navItem.setAttribute(navMarker, '');
         navItem.dataset.sodaPluginNavKey = key;
+        navItem.dataset.sodaPluginNavVersion = version;
         navItem.textContent = label;
         navItem.addEventListener('click', () => activatePluginSection(ui, navItem, section));
         ui.nav.appendChild(navItem);

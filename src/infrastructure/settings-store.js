@@ -6,6 +6,7 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
       const storedQuality = stored.quality === 'hi_res' ? 'highest' : stored.quality;
       return {
         enabled: stored.enabled === true,
+        devTools: stored.devTools === true,
         quality: typeof storedQuality === 'string' && qualityLabels[storedQuality]
           ? storedQuality
           : defaults.quality,
@@ -23,6 +24,7 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
     try {
       storage.setItem(key, JSON.stringify({
         enabled: Boolean(value.enabled),
+        devTools: Boolean(value.devTools),
         quality: value.quality,
         directory: value.directory,
       }));

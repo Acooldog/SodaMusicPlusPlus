@@ -103,6 +103,7 @@
       ambienceStrength: 0,
       ambience: 'none',
       nativeEffect: 'none',
+      customEnabled: false,
     };
   }
 
@@ -123,6 +124,7 @@
         ambience: typeof stored.ambience === 'string' && stored.ambience ? stored.ambience : 'none',
         nativeEffect: nativeAudioEffectOptions.some(([key]) => key === stored.nativeEffect)
           ? stored.nativeEffect : 'none',
+        customEnabled: stored.customEnabled === true,
       };
     } catch (_) {
       return defaults;

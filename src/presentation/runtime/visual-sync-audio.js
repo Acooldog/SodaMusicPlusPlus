@@ -100,7 +100,13 @@
     if (preset) preset.value = audioPresetOptions.some(option => option.key === audioSettings.preset)
       ? audioSettings.preset : 'custom';
     if (ambience) ambience.value = audioSettings.ambience;
-    if (nativeEffect) nativeEffect.value = audioSettings.nativeEffect;
+    if (nativeEffect) {
+      const selected = nativeAudioEffectOptions.find(([key]) => key === audioSettings.nativeEffect);
+      const value = nativeEffect.querySelector('.soda-plugin-audio-native-effect-value');
+      if (value) value.textContent = selected?.[1] || '\u65e0';
+      nativeEffect.dataset.sodaPluginAudioNativeEffectValue = audioSettings.nativeEffect;
+    }
+    syncNativeAudioPluginBanner();
   }
 
   function updateAudioSetting(key, value) {
@@ -109,16 +115,20 @@
       if (Number.isInteger(index) && index >= 0 && index < audioSettings.bands.length) {
         audioSettings.bands[index] = clampAudioValue(value.value, -12, 12);
         audioSettings.preset = 'custom';
+        audioSettings.customEnabled = true;
       }
     } else if (key === 'low' || key === 'high') {
       audioSettings[key] = clampAudioValue(value, -12, 12);
       audioSettings.preset = 'custom';
+      audioSettings.customEnabled = true;
     } else if (key === 'ambienceDepth' || key === 'ambienceStrength') {
       audioSettings[key] = clampAudioValue(value, 0, 100);
+      audioSettings.customEnabled = true;
     } else if (key === 'ambience') {
       audioSettings.ambience = String(value || 'none');
     } else if (key === 'nativeEffect') {
       audioSettings.nativeEffect = String(value || 'none');
+      audioSettings.customEnabled = false;
       selectNativeAudioEffect(audioSettings.nativeEffect);
     }
     saveAudioSettings();
@@ -128,9 +138,52 @@
   function findNativeAudioEffectItem(label) {
     const expected = String(label || '').trim();
     if (!expected) return undefined;
-    return [...document.querySelectorAll('button, [role="menuitem"], .menu-item, [class*="effect"]')]
+    const candidates = [...document.querySelectorAll('button, [role="menuitem"], .menu-item, [class*="effect"]')]
       .filter(node => !node.closest('[data-soda-plugin-audio-dialog]'))
-      .find(node => String(node.textContent || '').trim() === expected);
+      .map(node => ({ node, text: String(node.textContent || '').trim() }))
+      .filter(item => item.text && item.text.includes(expected));
+    return candidates.find(item => item.text === expected)?.node
+      || candidates.sort((left, right) => left.text.length - right.text.length)[0]?.node;
+  }
+
+  function findNativeAudioMenu() {
+    const item = findNativeAudioEffectItem(nativeAudioEffectOptions[1][1]);
+    return item?.closest('.menu, [role="menu"], [class*="effect"]') || item?.parentElement;
+  }
+
+  function syncNativeAudioPluginBanner() {
+    const menu = findNativeAudioMenu();
+    if (!menu) return;
+    const existing = menu.querySelector('[data-soda-plugin-native-custom-audio]');
+    if (!audioSettings.customEnabled) {
+      existing?.remove();
+      return;
+    }
+    if (existing) return;
+    const sample = findNativeAudioEffectItem(nativeAudioEffectOptions[0][1]);
+    const banner = sample ? sample.cloneNode(false) : document.createElement('div');
+    banner.setAttribute('data-soda-plugin-native-custom-audio', '');
+    banner.classList.add('selected', 'soda-plugin-native-custom-audio-banner');
+    banner.textContent = 'SVIP  \u6b63\u5728\u4f7f\u7528\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548';
+    const check = document.createElement('span');
+    check.className = 'soda-plugin-native-audio-check';
+    check.textContent = '\u2713';
+    banner.appendChild(check);
+    menu.prepend(banner);
+  }
+
+  function openNativeAudioEffectMenu() {
+    const trigger = [...document.querySelectorAll('button, [role="button"], .button, .button-icon')]
+      .filter(node => !node.closest('[data-soda-plugin-audio-dialog]'))
+      .find(node => String(node.textContent || '').trim().includes('\u97f3\u6548')
+        || String(node.getAttribute('aria-label') || '').includes('\u97f3\u6548'));
+    if (!trigger) {
+      debugLog('native-audio-menu-unresolved');
+      return;
+    }
+    trigger.click();
+    window.setTimeout(syncNativeAudioPluginBanner, 50);
+    window.setTimeout(syncNativeAudioPluginBanner, 180);
   }
 
   function selectNativeAudioEffect(key) {
@@ -141,7 +194,7 @@
     if (!item) {
       const trigger = [...document.querySelectorAll('button, [role="button"], .button, .button-icon')]
         .filter(node => !node.closest('[data-soda-plugin-audio-dialog]'))
-        .find(node => String(node.textContent || '').trim() === '\u97f3\u6548'
+        .find(node => String(node.textContent || '').trim().includes('\u97f3\u6548')
           || String(node.getAttribute('aria-label') || '').includes('\u97f3\u6548'));
       if (trigger) {
         trigger.click();
@@ -149,6 +202,7 @@
           const delayedItem = findNativeAudioEffectItem(label);
           if (delayedItem) delayedItem.click();
           else debugLog('native-audio-effect-unresolved', { key, label });
+          syncNativeAudioPluginBanner();
         }, 80);
         return;
       }
@@ -156,6 +210,7 @@
     if (item) {
       item.click();
       debugLog('native-audio-effect-selected', { key, label });
+      syncNativeAudioPluginBanner();
       return;
     }
     debugLog('native-audio-effect-unresolved', { key, label });

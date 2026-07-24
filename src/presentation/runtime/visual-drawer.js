@@ -147,21 +147,7 @@
     image.appendChild(createModePlaceholder());
     const label = document.createElement('span');
     label.textContent = 'Mineradio \u6b4c\u8bcd\u821e\u53f0';
-    const settingsButton = document.createElement('button');
-    settingsButton.type = 'button';
-    settingsButton.className = 'soda-plugin-visual-mode-settings';
-    settingsButton.setAttribute('aria-label', '\u8bbe\u7f6e Mineradio \u6b4c\u8bcd\u821e\u53f0');
-    settingsButton.title = '\u8bbe\u7f6e';
-    const settingsIcon = document.createElement('img');
-    settingsIcon.src = visualSettingsIconUrl;
-    settingsIcon.alt = '';
-    settingsIcon.setAttribute('aria-hidden', 'true');
-    settingsButton.appendChild(settingsIcon);
-    settingsButton.addEventListener('click', event => {
-      event.stopPropagation();
-      openVisualSettings();
-    });
-    card.append(image, label, settingsButton);
+    card.append(image, label);
     card.addEventListener('click', event => {
       event.stopPropagation();
       setVisualMode(visualMode === visualModeKey ? '' : visualModeKey);

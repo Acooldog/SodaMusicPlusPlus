@@ -58,6 +58,7 @@
       createRow('quality', '\u9009\u62e9\u4e0b\u8f7d\u97f3\u8d28', qualityLabels[state.quality] || state.quality),
       createRow('directory', '\u8bbe\u7f6e\u4e0b\u8f7d\u76ee\u5f55', state.directory),
       createRow('audio', '\u81ea\u5b9a\u4e49\u97f3\u6548', '\u6253\u5f00\u8bbe\u7f6e'),
+      createRow('devtools', '\u5f00\u53d1\u8005\u8c03\u8bd5\u5de5\u5177', state.devTools ? '\u5f00\u542f' : '\u5173\u95ed'),
     );
     const visualSettingsSection = createVisualDrawer();
     section.append(title, card, visualSettingsSection.panel);
@@ -83,10 +84,12 @@
     const bridge = section.querySelector('[data-soda-plugin-value-bridge]');
     const quality = section.querySelector('[data-soda-plugin-value-quality]');
     const directory = section.querySelector('[data-soda-plugin-value-directory]');
+    const devtools = section.querySelector('[data-soda-plugin-value-devtools]');
     if (enabled) enabled.textContent = state.enabled ? '\u5f00\u542f' : '\u5173\u95ed';
     if (bridge) bridge.textContent = bridgeStatusLabel();
     if (quality) quality.textContent = qualityLabels[state.quality] || state.quality;
     if (directory) directory.textContent = state.directory;
+    if (devtools) devtools.textContent = state.devTools ? '\u5f00\u542f' : '\u5173\u95ed';
   }
 
   function closeChoiceMenu() {
