@@ -264,10 +264,7 @@
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
-  let visualCoverMutationObserver;
-  let visualCoverObservationRoot;
   const visualCoverInlineStyleSnapshots = new Map();
-  let visualCoverObserverFrame;
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
@@ -550,38 +547,6 @@
         .filter(node => !nodes.has(node))
         .forEach(node => setVisualCoverNodeHidden(node, false));
     }
-  }
-
-  function stopVisualCoverSourceObserver() {
-    visualCoverMutationObserver?.disconnect();
-    visualCoverMutationObserver = undefined;
-    visualCoverObservationRoot = undefined;
-    if (visualCoverObserverFrame) window.cancelAnimationFrame(visualCoverObserverFrame);
-    visualCoverObserverFrame = undefined;
-  }
-
-  function watchVisualCoverSource(coverElement, coverContainer) {
-    if (typeof MutationObserver !== 'function') return;
-    const root = coverContainer?.parentElement || coverContainer || coverElement?.parentElement;
-    if (!root) return;
-    if (visualCoverMutationObserver && visualCoverObservationRoot === root) return;
-    stopVisualCoverSourceObserver();
-    visualCoverObservationRoot = root;
-    visualCoverMutationObserver = new MutationObserver(() => {
-      if (!visualStage?.isConnected || !visualStageParticles.length) return;
-      if (visualCoverObserverFrame) return;
-      visualCoverObserverFrame = window.requestAnimationFrame(() => {
-        visualCoverObserverFrame = undefined;
-        if (!visualStage?.isConnected || !visualStageParticles.length) return;
-        setVisualCoverSourceHidden(true);
-      });
-    });
-    visualCoverMutationObserver.observe(root, {
-      attributes: true,
-      attributeFilter: ['class', 'style', 'src'],
-      childList: true,
-      subtree: true,
-    });
   }
 
   function createModePlaceholder() {
@@ -1053,7 +1018,6 @@
 
   function stopVisualStage() {
     clearVisualFullscreenTransition();
-    stopVisualCoverSourceObserver();
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
     visualStageFrame = undefined;
     visualStageLastFrame = 0;
@@ -1321,10 +1285,11 @@
     const coverContainer = coverContainerForElement(coverElement);
     const coverChanged = visualCoveredImage !== coverElement;
     const coverContainerChanged = visualCoverContainer !== coverContainer;
+    const keepCoverHidden = visualStageParticles.length > 0;
     restoreLegacyVisualCoverNodes(coverElement, coverContainer);
     if (coverChanged || coverContainerChanged) {
-      setVisualCoverNodeHidden(coverElement, false);
-      setVisualCoverNodeHidden(coverContainer, false);
+      setVisualCoverNodeHidden(coverElement, keepCoverHidden);
+      setVisualCoverNodeHidden(coverContainer, keepCoverHidden);
     }
     const sourceRect = coverElement.getBoundingClientRect();
     if (!visualStage) {
@@ -1359,7 +1324,6 @@
     }
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
-    watchVisualCoverSource(coverElement, coverContainer);
     resizeVisualStage();
     const source = coverElement.currentSrc
       || coverElement.src
@@ -1368,8 +1332,8 @@
     if (source) {
       const sourceChanged = source !== visualStageImageSource;
       if (sourceChanged) {
-        setVisualCoverNodeHidden(coverElement, false);
-        if (coverContainer !== coverElement) setVisualCoverNodeHidden(coverContainer, false);
+        setVisualCoverNodeHidden(coverElement, keepCoverHidden);
+        if (coverContainer !== coverElement) setVisualCoverNodeHidden(coverContainer, keepCoverHidden);
         visualStageImageSource = source;
         visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
       }
