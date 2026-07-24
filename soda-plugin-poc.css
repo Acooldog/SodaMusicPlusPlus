@@ -856,9 +856,36 @@
   opacity: 0.92;
 }
 
+.soda-plugin-mineradio-fullscreen-surface {
+  position: fixed !important;
+  z-index: 2147483000 !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  display: block;
+  overflow: hidden !important;
+  background: transparent !important;
+  pointer-events: none !important;
+  isolation: isolate;
+}
+
+.soda-plugin-mineradio-fullscreen-cover-blocker {
+  position: fixed !important;
+  z-index: 0 !important;
+  box-sizing: border-box;
+  overflow: hidden !important;
+  border-radius: 28px !important;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(42, 65, 73, 0.96) 0%, rgba(10, 17, 22, 0.985) 72%),
+    #0a1116;
+  box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.28), 0 14px 36px rgba(0, 0, 0, 0.18);
+  pointer-events: none !important;
+  transition: opacity 260ms ease;
+}
+
 .soda-plugin-mineradio-fullscreen-canvas {
   position: fixed !important;
-  z-index: 10014 !important;
+  z-index: 1 !important;
   inset: 0 !important;
   width: 100vw;
   height: 100vh;
@@ -918,16 +945,6 @@
   background: transparent !important;
   background-image: none !important;
   pointer-events: none !important;
-}
-
-.soda-plugin-mineradio-cover-replacement {
-  box-sizing: border-box !important;
-  overflow: hidden !important;
-  background: transparent !important;
-  background-image: none !important;
-  pointer-events: none !important;
-  visibility: hidden !important;
-  opacity: 0 !important;
 }
 
 .soda-plugin-native-visual-suppressed,
