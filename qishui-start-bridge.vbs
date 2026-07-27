@@ -1,13 +1,17 @@
 Option Explicit
 
-Dim shell, node, bridge, sodaRoot
+Dim shell, fso, node, bridge, sodaRoot, scriptRoot
 Set shell = CreateObject("WScript.Shell")
+Set fso = CreateObject("Scripting.FileSystemObject")
 
-node = "C:\Program Files\nodejs\node.exe"
-bridge = "D:\A_python\QISHUI\src\bridge\entry.js"
-sodaRoot = "M:\Soda Music"
+scriptRoot = fso.GetParentFolderName(WScript.ScriptFullName)
+node = fso.BuildPath(scriptRoot, "tools\node.exe")
+If Not fso.FileExists(node) Then node = "C:\Program Files\nodejs\node.exe"
+bridge = fso.BuildPath(scriptRoot, "bridge\entry.js")
+sodaRoot = fso.GetParentFolderName(scriptRoot)
 
 shell.Environment("Process")("QISHUI_SODA_ROOT") = sodaRoot
-If CreateObject("Scripting.FileSystemObject").FileExists(node) Then
+shell.Environment("Process")("QISHUI_PLUGIN_ROOT") = scriptRoot
+If fso.FileExists(node) And fso.FileExists(bridge) Then
   shell.Run """" & node & """ """ & bridge & """", 0, False
 End If

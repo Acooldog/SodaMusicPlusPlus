@@ -131,19 +131,73 @@
   }
 
   function visibleLyricsHost() {
-    const candidates = [...document.querySelectorAll(
-      '.lyric, .lyrics, [class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]',
-    )];
-    return candidates
+    const selector = [
+      '.lyric',
+      '.lyrics',
+      '.lyrics-container',
+      '.lyrics-view',
+      '.lyric-viewport',
+      '[class*="lyric"]',
+      '[class*="Lyrics"]',
+      '[class*="lyrics"]',
+      '.scene-mode',
+      '[class*="scene-mode"]',
+      '[data-testid*="lyric"]',
+      '[data-testid*="lyrics"]',
+      '[data-soda-lyrics]',
+    ].join(', ');
+    const candidates = [...document.querySelectorAll(selector)];
+    const visible = candidates
       .filter(element => {
         if (!element || element.closest('.bottom-player')) return false;
+        if (element.closest([
+          '.soda-plugin-lyrics-stage-surface',
+          '.soda-plugin-mineradio-stage',
+          '.soda-plugin-mineradio-fullscreen-surface',
+          '.soda-plugin-mineradio-background',
+          '[data-soda-plugin-visual-fullscreen]',
+          '[data-soda-plugin-visual-drawer]',
+          '[data-soda-plugin-visual-trigger]',
+        ].join(', '))) return false;
         const rect = element.getBoundingClientRect();
         const style = window.getComputedStyle(element);
-        return rect.width > 240 && rect.height > 120 && style.display !== 'none' && style.visibility !== 'hidden';
+        const inViewport = rect.bottom > 0 && rect.right > 0
+          && rect.top < window.innerHeight && rect.left < window.innerWidth;
+        return rect.width > 240 && rect.height > 40 && inViewport
+          && style.display !== 'none' && style.visibility !== 'hidden';
       })
       .sort((left, right) => {
         const leftRect = left.getBoundingClientRect();
         const rightRect = right.getBoundingClientRect();
+        const leftClass = String(left.className || '').toLowerCase();
+        const rightClass = String(right.className || '').toLowerCase();
+        const leftPriority = leftClass.includes('lyrics') || leftClass.includes('lyric') ? 2 : 1;
+        const rightPriority = rightClass.includes('lyrics') || rightClass.includes('lyric') ? 2 : 1;
+        if (rightPriority !== leftPriority) return rightPriority - leftPriority;
         return (rightRect.width * rightRect.height) - (leftRect.width * leftRect.height);
-      })[0];
+      });
+    const selected = visible[0];
+    const selectedKey = selected ? describeElement(selected) : 'none';
+    const diagnosticKey = `${visible.length}:${selectedKey}:${window.innerWidth}x${window.innerHeight}`;
+    const now = performance.now();
+    if (diagnosticKey !== window.__sodaPluginLyricsDiagnosticKey
+      || now - Number(window.__sodaPluginLyricsDiagnosticAt || 0) > 2500) {
+      window.__sodaPluginLyricsDiagnosticKey = diagnosticKey;
+      window.__sodaPluginLyricsDiagnosticAt = now;
+      debugLog('visual-lyrics-host-detect', {
+        url: window.location.href,
+        bodyClass: document.body?.className || '',
+        candidateCount: candidates.length,
+        visibleCount: visible.length,
+        selected: selected ? {
+          element: selectedKey,
+          rect: (() => {
+            const rect = selected.getBoundingClientRect();
+            return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+          })(),
+        } : null,
+        candidates: visible.slice(0, 8).map(element => describeElement(element)),
+      });
+    }
+    return selected;
   }

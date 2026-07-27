@@ -5,6 +5,7 @@ export function createDownloadRecord(input = {}) {
     title: String(input.title || '\u672a\u77e5\u6b4c\u66f2'),
     artist: String(input.artist || ''),
     album: String(input.album || ''),
+    trackId: String(input.trackId || ''),
     cover: input.cover || null,
     quality: String(input.quality || ''),
     status: input.status || 'downloading',

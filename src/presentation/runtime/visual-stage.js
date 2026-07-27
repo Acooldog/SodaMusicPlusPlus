@@ -22,7 +22,16 @@
   }
 
   function toggleVisualFullscreen() {
-    if (visualMode !== visualModeKey || !visibleLyricsHost()) return;
+    const host = visibleLyricsHost();
+    if (!state.fullscreenBeta || visualMode !== visualModeKey || !host) {
+      debugLog('visual-fullscreen-blocked', {
+        enabled: state.fullscreenBeta,
+        mode: visualMode,
+        expectedMode: visualModeKey,
+        host: host ? describeElement(host) : null,
+      });
+      return;
+    }
     const target = !visualFullscreenTarget;
     if (target && !requestWindowFullscreen(true)) {
       showPluginToast('无法调用汽水窗口全屏接口', false);
@@ -42,7 +51,6 @@
       if (visualFullscreenAnimating) finishVisualFullscreenTransition();
     }, transitionDuration + 500);
     if (target) {
-      const host = visibleLyricsHost();
       host?.classList.remove('soda-plugin-mineradio-fullscreen-host');
       host?.classList.remove('soda-plugin-native-visual-suppressed');
       host?.classList.add('soda-plugin-native-lyrics-suppressed');
@@ -92,7 +100,7 @@
     if (resized && visualStageImage) buildCoverParticles(visualStageImage);
   }
 
-  function stopVisualStage() {
+  function stopVisualStage(keepLyricsStage = false) {
     clearVisualFullscreenTransition();
     stopVisualFullscreenCanvas();
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
@@ -117,6 +125,7 @@
     if (visualStage) visualStage.remove();
     visualStage = undefined;
     visualStageCanvas = undefined;
+    if (!keepLyricsStage) stopVisualLyricsStage();
     if (visualResizeBound) {
       window.removeEventListener('resize', resizeVisualStage);
       visualResizeBound = false;

@@ -12,6 +12,14 @@
         x: visualSelectionDrag.lyricX + deltaX,
         y: visualSelectionDrag.lyricY + deltaY,
       };
+    } else if (visualSelectedKind === 'lyrics-stage') {
+      visualSelectionLyricOffset = {
+        x: visualSelectionDrag.lyricX + deltaX,
+        y: visualSelectionDrag.lyricY + deltaY,
+      };
+      visualSettings.lyricsX = Math.max(-480, Math.min(480, Math.round(visualSelectionLyricOffset.x)));
+      visualSettings.lyricsY = Math.max(-360, Math.min(360, Math.round(visualSelectionLyricOffset.y)));
+      saveVisualSettings();
     } else if (visualSelectedKind === 'reference-cover') {
       visualSelectionReferenceCoverOffset = {
         x: visualSelectionDrag.referenceCoverX + deltaX,
@@ -33,17 +41,6 @@
     window.addEventListener('pointermove', handleVisualSelectionPointerMove);
     window.addEventListener('pointerup', handleVisualSelectionPointerUp);
     window.addEventListener('pointercancel', handleVisualSelectionPointerUp);
-  }
-
-  function ensureVisualFullscreenParticles() {
-    if (visualFullscreenParticles.length) return;
-    visualFullscreenParticles = Array.from({ length: 220 }, (_, index) => ({
-      seed: index * 17.17 + 0.3,
-      lane: ((index * 7919) % 1000) / 1000,
-      phase: ((index * 3571) % 1000) / 1000,
-      depth: ((index * 1879) % 1000) / 1000,
-      size: 0.7 + ((index * 2377) % 1000) / 1000 * 1.6,
-    }));
   }
 
   function ensureVisualFullscreenMineradioStage() {
@@ -85,7 +82,6 @@
       visualFullscreenSurface.appendChild(visualFullscreenCanvas);
     }
     ensureVisualFullscreenMineradioStage();
-    ensureVisualFullscreenParticles();
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
     const width = Math.max(1, Math.round(window.innerWidth));
     const height = Math.max(1, Math.round(window.innerHeight));

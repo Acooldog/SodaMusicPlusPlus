@@ -166,7 +166,37 @@
 }
 
 .soda-plugin-settings-card .soda-plugin-row:hover {
-  background: #ffffff0d;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+.soda-plugin-batch-checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 0;
+  accent-color: #ff2b55;
+  cursor: pointer;
+}
+
+.soda-plugin-batch-download-button {
+  min-height: 32px;
+  margin-right: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.12);
+  font: inherit;
+  cursor: pointer;
+}
+
+.soda-plugin-batch-download-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.soda-plugin-batch-download-button:disabled {
+  color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  cursor: default;
 }
 
 .soda-plugin-chevron[data-v-fd51c153] {
@@ -218,12 +248,23 @@
   animation: soda-plugin-popper-leave 0.1s ease forwards;
 }
 
-.soda-plugin-native-custom-audio-banner {
+.soda-plugin-native-custom-audio-entry {
+  position: relative !important;
+  cursor: pointer !important;
+}
+
+.soda-plugin-native-custom-audio-entry.selected {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+.soda-plugin-native-custom-audio-status {
   display: flex !important;
   align-items: center;
   justify-content: space-between;
   margin: 4px;
   border-radius: 8px;
+  cursor: pointer !important;
+  grid-column: 1 / -1;
   animation: soda-plugin-native-audio-banner-in 180ms ease-out;
 }
 

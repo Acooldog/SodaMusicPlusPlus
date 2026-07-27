@@ -2,9 +2,11 @@
   "name": "qishui-music-plugins",
   "private": true,
   "scripts": {
-    "build:plugin": "node src/build.mjs"
+    "build:plugin": "node src/build.mjs",
+    "package:installer": "node packaging/build-package.mjs"
   },
   "devDependencies": {
+    "@electron/asar": "^4.2.1",
     "esbuild": "^0.25.5"
   }
 }

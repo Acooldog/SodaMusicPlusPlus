@@ -1,11 +1,14 @@
-  function openAudioDialog() {
+  function openAudioDialog(source = 'settings') {
     const dialog = createAudioDialog();
     audioSettings.customEnabled = true;
     saveAudioSettings();
+    const settingsSection = document.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`);
+    if (settingsSection) updateSettingValues(settingsSection);
     dialog.hidden = false;
     dialog.classList.add('is-open');
     updateAudioDialogValues();
     try { visualAudioContext?.resume(); } catch (_) {}
+    debugLog('custom-audio-dialog-opened', { source });
   }
 
   function closeAudioDialog() {
@@ -14,6 +17,7 @@
     window.setTimeout(() => {
       if (audioDialog && !audioDialog.classList.contains('is-open')) audioDialog.hidden = true;
     }, 160);
+    debugLog('custom-audio-dialog-closed');
   }
 
   function getSettingsUi() {
