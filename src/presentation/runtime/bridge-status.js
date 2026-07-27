@@ -21,7 +21,7 @@
   function resolveLocalBridgeLauncherUrl() {
     const runtime = getNodeRuntime();
     const candidates = [];
-    const pluginRoot = runtime?.process?.env?.QISHUI_PLUGIN_ROOT;
+    const pluginRoot = resolveBridgePluginRoot(runtime);
     if (pluginRoot) candidates.push(runtime.path.join(pluginRoot, 'qishui-start-bridge.vbs'));
     if (runtime?.process?.execPath) {
       const executableDir = runtime.path.dirname(runtime.process.execPath);
@@ -31,6 +31,96 @@
     const resolved = candidates.find(candidate => runtime?.fs?.existsSync(candidate));
     if (resolved) return `file:///${resolved.replace(/\\/g, '/')}`;
     return localBridgeLauncherFallbackUrl;
+  }
+
+  function resolveBridgePluginRoot(runtime) {
+    if (!runtime) return '';
+    const configured = runtime.process?.env?.QISHUI_PLUGIN_ROOT;
+    const executableDir = runtime.process?.execPath
+      ? runtime.path.dirname(runtime.process.execPath)
+      : '';
+    const candidates = [
+      configured,
+      executableDir ? runtime.path.join(executableDir, 'QiShuiMusicPlugins') : '',
+      executableDir ? runtime.path.join(executableDir, '..', 'QiShuiMusicPlugins') : '',
+    ];
+    return candidates.find(candidate => candidate && runtime.fs.existsSync(
+      runtime.path.join(candidate, 'bridge', 'entry.js'),
+    )) || '';
+  }
+
+  function resolvePackagedBridge(runtime) {
+    const pluginRoot = resolveBridgePluginRoot(runtime);
+    if (!runtime || !pluginRoot) return null;
+    const programFiles = runtime.process.env.ProgramFiles || 'C:\\Program Files';
+    const node = [
+      runtime.path.join(pluginRoot, 'tools', 'node.exe'),
+      runtime.path.join(programFiles, 'nodejs', 'node.exe'),
+    ].find(candidate => runtime.fs.existsSync(candidate));
+    const entry = runtime.path.join(pluginRoot, 'bridge', 'entry.js');
+    if (!node || !runtime.fs.existsSync(entry)) return null;
+    return {
+      entry,
+      node,
+      pluginRoot,
+      sodaRoot: runtime.process.env.QISHUI_SODA_ROOT || runtime.path.dirname(pluginRoot),
+    };
+  }
+
+  function stopPackagedBridge(runtime, pluginRoot) {
+    if (!runtime?.childProcess?.spawnSync || !pluginRoot) return false;
+    const marker = pluginRoot.toLowerCase().replace(/'/g, "''");
+    const script = [
+      `$marker = '${marker}'`,
+      "Get-CimInstance Win32_Process | Where-Object {",
+      "  $_.Name -match '^node(.exe)?$' -and $_.CommandLine -and",
+      "  $_.CommandLine.ToLowerInvariant().Contains($marker) -and",
+      "  $_.CommandLine.ToLowerInvariant().Contains('bridge\\entry.js')",
+      "} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }",
+    ].join('; ');
+    try {
+      const result = runtime.childProcess.spawnSync(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
+        { windowsHide: true, stdio: 'ignore' },
+      );
+      debugLog('bridge-stop-old', {
+        pluginRoot,
+        status: result?.status ?? null,
+        error: result?.error?.message || '',
+      });
+      return !result?.error;
+    } catch (error) {
+      debugLog('bridge-stop-old-error', { message: error?.message || String(error) });
+      return false;
+    }
+  }
+
+  function startPackagedBridge(runtime, bridge) {
+    if (!runtime?.childProcess?.spawn || !bridge) return false;
+    try {
+      const child = runtime.childProcess.spawn(bridge.node, [bridge.entry], {
+        cwd: bridge.pluginRoot,
+        detached: true,
+        env: {
+          ...runtime.process.env,
+          QISHUI_PLUGIN_ROOT: bridge.pluginRoot,
+          QISHUI_SODA_ROOT: bridge.sodaRoot,
+        },
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.unref();
+      debugLog('bridge-start-process', {
+        pid: child.pid || null,
+        node: bridge.node,
+        entry: bridge.entry,
+      });
+      return true;
+    } catch (error) {
+      debugLog('bridge-start-process-error', { message: error?.message || String(error) });
+      return false;
+    }
   }
 
   function bridgeStatusLabel() {
@@ -115,34 +205,41 @@
   }
 
   async function startLocalBridge(section) {
-    if (await isLocalBridgeRunning()) {
-      bridgeStatus = 'running';
-      updateSettingValues(section);
-      showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u5df2\u5728\u8fd0\u884c', true);
-      return;
-    }
-    const launcher = resolveLocalBridgeLauncherUrl();
-    debugLog('bridge-start-request', { launcher });
-    if (!openExternalUrl(launcher)) {
-      showPluginToast('\u65e0\u6cd5\u6253\u5f00\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u542f\u52a8\u811a\u672c');
-      return;
-    }
     bridgeStatus = 'checking';
     updateSettingValues(section);
-    for (let attempt = 0; attempt < 10; attempt += 1) {
+    const runtime = getNodeRuntime();
+    const bridge = resolvePackagedBridge(runtime);
+    let started = false;
+    if (bridge) {
+      stopPackagedBridge(runtime, bridge.pluginRoot);
+      await delay(200);
+      started = startPackagedBridge(runtime, bridge);
+    }
+    if (!started) {
+      const launcher = resolveLocalBridgeLauncherUrl();
+      debugLog('bridge-start-fallback', { launcher });
+      started = openExternalUrl(launcher);
+    }
+    if (!started) {
+      bridgeStatus = 'stopped';
+      updateSettingValues(section);
+      showPluginToast('\u65e0\u6cd5\u91cd\u65b0\u542f\u52a8\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5');
+      return;
+    }
+    for (let attempt = 0; attempt < 15; attempt += 1) {
       await delay(300);
       if (await isLocalBridgeRunning()) {
         bridgeStatus = 'running';
         updateSettingValues(section);
-        debugLog('bridge-started', { attempt: attempt + 1 });
-        showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u5df2\u5f00\u542f', true);
+        debugLog('bridge-restarted', { attempt: attempt + 1 });
+        showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u5df2\u91cd\u542f', true);
         return;
       }
     }
     bridgeStatus = 'stopped';
     updateSettingValues(section);
-    debugLog('bridge-start-timeout');
-    showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u672a\u542f\u52a8');
+    debugLog('bridge-restart-timeout');
+    showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u91cd\u542f\u5931\u8d25');
   }
 
   function firstExisting(runtime, paths) {
