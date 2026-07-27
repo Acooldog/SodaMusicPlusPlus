@@ -21,16 +21,12 @@
   const sidebarSectionMarker = 'data-soda-plugin-download-section';
   const sidebarItemMarker = 'data-soda-plugin-download-item';
   const downloadPageMarker = 'data-soda-plugin-download-page';
-  const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'adapt', 'adapt_lower', 'adapt_lowest'];
-  const qualityLabels = {
-    medium: '\u6807\u51c6\u97f3\u8d28',
-    higher: '\u9ad8\u97f3\u8d28',
-    highest: '\u6781\u9ad8\u97f3\u8d28',
-    lossless: '\u65e0\u635f\u97f3\u8d28',
-    spatial: '\u7a7a\u95f4\u97f3\u9891',
-    adapt: '\u81ea\u9002\u5e94',
-    adapt_lower: '\u81ea\u9002\u5e94\uff08\u4f4e\uff09',
-    adapt_lowest: '\u81ea\u9002\u5e94\uff08\u6700\u4f4e\uff09',
+  const qualityOrder = audioQualityOrder();
+  const qualityLabels = audioQualityLabelMap();
+  const audioFormatDefaults = {
+    outputFormat: 'source',
+    concurrency: 3,
+    batchMode: 'highest',
   };
   const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
   const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
@@ -84,6 +80,11 @@
   const settingsStore = createSettingsStore(window.localStorage, storageKey, {
     enabled: false,
     devTools: false,
+    lyricsDownload: false,
+    fullscreenBeta: false,
+    outputFormat: audioFormatDefaults.outputFormat,
+    concurrency: audioFormatDefaults.concurrency,
+    batchMode: audioFormatDefaults.batchMode,
     quality: 'highest',
     directory: 'C:/QiShuiDownload',
   }, qualityLabels);

@@ -2,17 +2,36 @@
 
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { friendlyRestoreError, normalizeRestoreInput } = require('./restore-input');
 
+const QUALITY_LABELS = {
+  medium: '\u6807\u51c6\u97f3\u8d28',
+  higher: '\u9ad8\u97f3\u8d28',
+  highest: '\u6781\u9ad8\u97f3\u8d28',
+  hi_res: 'Hi-Res\u97f3\u8d28',
+  lossless: '\u65e0\u635f\u97f3\u8d28',
+  spatial: '\u7a7a\u95f4\u97f3\u9891',
+};
+
+const FORMAT_SETTINGS = {
+  source: { extension: '', codec: '' },
+  m4a: { extension: 'm4a', codec: 'AAC', encoder: 'aac', bitrate: '256k' },
+  mp3: { extension: 'mp3', codec: 'MP3', encoder: 'libmp3lame', bitrate: '320k' },
+  flac: { extension: 'flac', codec: 'FLAC', encoder: 'flac' },
+  wav: { extension: 'wav', codec: 'PCM', encoder: 'pcm_s16le' },
+  ogg: { extension: 'ogg', codec: 'Vorbis', encoder: 'libvorbis', quality: '5' },
+};
+
 class RestoreService {
-  constructor({ runtime, events, logger, filesystem = fs, pathModule = path, spawnProcess = spawn, processExecPath = process.execPath, timeoutMs = 180000 } = {}) {
+  constructor({ runtime, events, logger, filesystem = fs, pathModule = path, spawnProcess = spawn, spawnSyncProcess = spawnSync, processExecPath = process.execPath, timeoutMs = 180000 } = {}) {
     this.runtime = runtime;
     this.events = events;
     this.logger = logger || (() => {});
     this.filesystem = filesystem;
     this.path = pathModule;
     this.spawn = spawnProcess;
+    this.spawnSync = spawnSyncProcess;
     this.processExecPath = processExecPath;
     this.timeoutMs = timeoutMs;
   }
@@ -119,6 +138,7 @@ class RestoreService {
         let result;
         try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
         if (code === 0 && result?.ok !== false) {
+          const output = this.finalizeOutput(result?.output || '', normalized, result || {});
           this.events.publish('download-progress', input, jobId, {
             status: 'downloading',
             progress: 92,
@@ -130,18 +150,22 @@ class RestoreService {
             progress: 100,
             phase: '\u4e0b\u8f7d\u5b8c\u6210',
             chunkId: result?.chunkId || '',
-            output: result?.output || '',
+            output,
             validated: result?.validated === true,
             size: result?.size || 0,
           });
           this.logger('restore-finished', {
             jobId,
             chunkId: result?.chunkId || '',
-            output: result?.output || '',
+            output,
             validated: result?.validated === true,
             size: result?.size || 0,
           });
-          resolve(result || { ok: true });
+          const lyrics = normalized.lyricsEnabled && normalized.lyricsText
+            ? this.writeLyrics(normalized, output)
+            : '';
+          if (lyrics) this.logger('lyrics-written', { jobId, output: lyrics });
+          resolve({ ...(result || { ok: true }), output, lyrics });
           return;
         }
         const error = result?.error || stderr.trim() || `restore exited with code ${code}`;
@@ -157,6 +181,94 @@ class RestoreService {
       });
     });
   }
+
+  finalizeOutput(output, normalized, result = {}) {
+    if (!output || typeof this.filesystem.existsSync !== 'function' || !this.filesystem.existsSync(output)) return output;
+    const sourceExtension = (this.path.extname(output).toLowerCase() || '.m4a').slice(1);
+    const format = FORMAT_SETTINGS[normalized.outputFormat] || FORMAT_SETTINGS.source;
+    const extension = format.extension || sourceExtension;
+    const quality = QUALITY_LABELS[normalized.quality] || normalized.quality || '\u672a\u77e5\u97f3\u8d28';
+    const codec = format.codec || cleanCodec(result.codec, sourceExtension);
+    const base = cleanFilePart(normalized.title || 'unknown');
+    const targetBase = `${base}_${cleanFilePart(quality)}_${cleanFilePart(codec || 'Audio')}`;
+    let target = this.path.join(normalized.outputDir, `${targetBase}.${extension}`);
+    let suffix = 2;
+    while (target !== output && this.filesystem.existsSync(target)) {
+      target = this.path.join(normalized.outputDir, `${targetBase} (${suffix}).${extension}`);
+      suffix += 1;
+    }
+    const needsFfmpeg = Boolean(normalized.coverData) || normalized.outputFormat !== 'source';
+    if (needsFfmpeg) {
+      const converted = this.runFfmpeg(output, target, normalized, result, format);
+      if (converted) return target;
+    }
+    if (target !== output) this.filesystem.renameSync(output, target);
+    return target;
+  }
+
+  runFfmpeg(input, target, normalized, result, format) {
+    const runtime = this.runtime();
+    const executable = runtime.ffmpeg || 'ffmpeg';
+    const tempCover = this.writeCoverTemp(normalized);
+    const temporary = `${target}.qishui-tmp`;
+    const args = ['-y', '-i', input];
+    if (tempCover) args.push('-i', tempCover);
+    args.push('-map', '0:a:0');
+    if (tempCover) args.push('-map', '1:v:0', '-c:v', 'mjpeg', '-disposition:v:0', 'attached_pic');
+    args.push('-c:a', format.encoder || 'copy');
+    if (format.bitrate) args.push('-b:a', format.bitrate);
+    if (format.quality) args.push('-q:a', format.quality);
+    for (const [key, value] of [['title', normalized.title], ['artist', normalized.artist], ['album', normalized.album]]) {
+      if (value) args.push('-metadata', `${key}=${value}`);
+    }
+    args.push(temporary);
+    try {
+      const result = this.spawnSync(executable, args, { windowsHide: true, encoding: 'utf8' });
+      if (result?.status !== 0 || !this.filesystem.existsSync(temporary)) {
+        this.logger('ffmpeg-finalize-failed', { status: result?.status ?? -1, output: target, message: String(result?.stderr || '').slice(-500) });
+        return false;
+      }
+      if (this.filesystem.existsSync(input)) this.filesystem.unlinkSync(input);
+      this.filesystem.renameSync(temporary, target);
+      return true;
+    } catch (error) {
+      this.logger('ffmpeg-finalize-error', { output: target, message: error?.message || String(error) });
+      return false;
+    } finally {
+      if (tempCover && this.filesystem.existsSync(tempCover)) this.filesystem.unlinkSync(tempCover);
+      if (this.filesystem.existsSync(temporary)) this.filesystem.unlinkSync(temporary);
+    }
+  }
+
+  writeCoverTemp(normalized) {
+    if (!normalized.coverData || typeof this.filesystem.writeFileSync !== 'function') return '';
+    const match = normalized.coverData.match(/^data:image\/([a-z0-9+.-]+);base64,(.+)$/i);
+    if (!match) return '';
+    const extension = match[1].toLowerCase() === 'png' ? 'png' : 'jpg';
+    const target = this.path.join(normalized.outputDir, `.qishui-cover-${Date.now()}.${extension}`);
+    this.filesystem.writeFileSync(target, Buffer.from(match[2], 'base64'));
+    return target;
+  }
+
+  writeLyrics(normalized, output) {
+    const root = this.path.join(normalized.outputDir, '\u6b4c\u8bcd');
+    const sourceName = normalized.title || output.split(/[\\/]/).pop() || 'unknown';
+    const name = sourceName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120);
+    const target = this.path.join(root, `${name}.lrc`);
+    this.filesystem.mkdirSync(root, { recursive: true });
+    this.filesystem.writeFileSync(target, `${normalized.lyricsText}\n`, 'utf8');
+    return target;
+  }
+}
+
+function cleanFilePart(value) {
+  return String(value || 'unknown').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120);
+}
+
+function cleanCodec(value, extension) {
+  const codec = String(value || '').replace(/[^a-z0-9.+-]/gi, '').toUpperCase();
+  if (codec) return codec;
+  return extension === 'mp4' ? 'FLAC' : extension.toUpperCase();
 }
 
 module.exports = { RestoreService };

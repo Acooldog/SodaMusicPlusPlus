@@ -3,6 +3,7 @@
     getDownloadController().mount();
     const ui = getSettingsUi();
     if (!ui) return;
+    let downloadSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="download"]`);
     let playerSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`);
     let authorSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="author"]`);
     const staleSections = [...ui.menu.querySelectorAll(`[${sectionMarker}]`)].filter(section => (
@@ -13,15 +14,18 @@
     ));
     staleSections.forEach(section => section.remove());
     if (staleSections.length) visualDrawer = undefined;
+    downloadSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="download"]`)
+      || createPluginDownloadSection();
     playerSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`)
-      || createPluginSection();
+      || createPluginPlayerSection();
     authorSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="author"]`)
       || createPluginAuthorSection();
+    if (!downloadSection.isConnected) ui.menu.appendChild(downloadSection);
     if (!playerSection.isConnected) ui.menu.appendChild(playerSection);
     if (!authorSection.isConnected) ui.menu.appendChild(authorSection);
 
     const navEntries = [
-      ['plugin', '\u63d2\u4ef6', playerSection],
+      ['plugin', '\u63d2\u4ef6', downloadSection],
       ['player', '\u63d2\u4ef6-\u64ad\u653e\u5668', playerSection],
       ['author', '\u63d2\u4ef6-\u5173\u4e8e\u4f5c\u8005', authorSection],
     ];
@@ -41,12 +45,13 @@
     ui.nav.querySelectorAll(`[${navMarker}]`).forEach(item => {
       if (!item.dataset.sodaPluginNavKey) item.remove();
     });
+    bindSettingsRows(downloadSection);
     bindSettingsRows(playerSection);
     bindAuthorSettingsRows(authorSection);
     updateSettingValues(playerSection);
     if (!bridgeStatusTimer) {
-      refreshBridgeStatus(playerSection);
-      bridgeStatusTimer = window.setInterval(() => refreshBridgeStatus(playerSection), 5000);
+      refreshBridgeStatus(downloadSection);
+      bridgeStatusTimer = window.setInterval(() => refreshBridgeStatus(downloadSection), 5000);
     }
     bindNativeNavReset(ui);
   }

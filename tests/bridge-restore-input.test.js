@@ -16,11 +16,11 @@ const normalized = normalizeRestoreInput({
   outputDir: 'C:/QiShuiDownload',
 });
 
-assert.strictEqual(normalized.quality, 'highest');
+assert.strictEqual(normalized.quality, 'hi_res');
 assert.strictEqual(normalized.title, '\u6d4b\u8bd5\u6b4c\u66f2');
 assert.strictEqual(normalized.artist, '\u7532');
 assert.strictEqual(normalized.album, '\u6d4b\u8bd5\u4e13\u8f91');
-assert.strictEqual(normalizeCacheQuality('hi_res'), 'highest');
+assert.strictEqual(normalizeCacheQuality('hi_res'), 'hi_res');
 assert.match(friendlyRestoreError('No matching resourceId or chunkId', 'lossless'), /chunkId/);
 assert.throws(
   () => normalizeRestoreInput({ quality: 'highest', outputDir: 'C:/QiShuiDownload' }),

@@ -8,7 +8,13 @@ function requiredText(value, name, maxLength = 32768) {
 }
 
 function normalizeCacheQuality(value) {
-  return value === 'hi_res' ? 'highest' : value;
+  const key = String(value || '').trim().toLowerCase();
+  return ({ standard: 'medium', 'hi-res': 'hi_res', hires: 'hi_res', flac: 'lossless' })[key] || key;
+}
+
+function normalizeOutputFormat(value) {
+  const key = String(value || '').trim().toLowerCase();
+  return ['source', 'm4a', 'mp3', 'flac', 'wav', 'ogg'].includes(key) ? key : 'source';
 }
 
 function normalizeMetadataText(value) {
@@ -35,6 +41,14 @@ function normalizeRestoreInput(input) {
   const title = normalizeMetadataText(requestedTitle);
   const artist = normalizeCacheArtist(requestedArtist);
   const album = normalizeMetadataText(requestedAlbum);
+  const lyricsEnabled = input.lyricsEnabled === true;
+  const lyricsText = lyricsEnabled && typeof input.lyricsText === 'string'
+    ? input.lyricsText.slice(0, 1024 * 1024).trim()
+    : '';
+  const outputFormat = normalizeOutputFormat(input.outputFormat);
+  const coverData = typeof input.coverData === 'string' && input.coverData.startsWith('data:image/')
+    ? input.coverData.slice(0, 8 * 1024 * 1024)
+    : '';
   if (!trackId && !title && !artist && !album) {
     throw new Error('trackId or metadata is required');
   }
@@ -49,6 +63,10 @@ function normalizeRestoreInput(input) {
     title,
     artist,
     album,
+    lyricsEnabled,
+    lyricsText,
+    outputFormat,
+    coverData,
   };
 }
 
@@ -65,6 +83,7 @@ function friendlyRestoreError(message, quality = '') {
 module.exports = {
   friendlyRestoreError,
   normalizeCacheQuality,
+  normalizeOutputFormat,
   normalizeRestoreInput,
   requiredText,
 };

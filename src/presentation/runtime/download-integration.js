@@ -40,6 +40,36 @@
     await delay(1500);
   }
 
+  async function getCoverData(playable) {
+    const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
+    const image = player?.querySelector('img[src], img[currentSrc]')
+      || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]');
+    const source = coverUrl(playable, 1024) || image?.currentSrc || image?.src || '';
+    if (!source || source.startsWith('data:image/')) return source;
+    try {
+      const response = await fetch(source);
+      if (!response.ok) return '';
+      const buffer = new Uint8Array(await response.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < buffer.length; offset += 8192) {
+        binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
+      }
+      const type = response.headers.get('content-type') || 'image/jpeg';
+      return `data:${type};base64,${btoa(binary)}`;
+    } catch (error) {
+      debugLog('cover-read-error', { message: error?.message || String(error) });
+      return '';
+    }
+  }
+
+  function currentLyricsText() {
+    const host = visibleLyricsHost();
+    if (!host) return '';
+    const nodes = [...host.querySelectorAll('[class*="lyric"], [class*="lyrics"] [class*="line"], [data-testid*="lyric"]')];
+    const lines = nodes.map(node => cleanSongText(node.textContent)).filter(Boolean);
+    return [...new Set(lines)].join('\n').slice(0, 1024 * 1024);
+  }
+
   function getDownloadApplication() {
     if (!downloadApplication) {
       downloadApplication = createDownloadApplicationService({
@@ -58,6 +88,11 @@
         summarize: summarizePlayable,
         qualityOptions,
         qualityLabels,
+        normalizeQuality: normalizeAudioQuality,
+        bestAvailableQuality: bestAvailableAudioQuality,
+        bridgeReady: () => isLocalBridgeRunning(),
+        getLyrics: currentLyricsText,
+        getCoverData,
         bridge: createBridgeClient(bridge),
         cache: createNativeCacheGateway(prepareNativeCache),
       });
@@ -94,7 +129,8 @@
   function bindSettingsRows(section) {
     if (section.__sodaPluginRowsBound) return;
     section.__sodaPluginRowsBound = true;
-    section.querySelector(`[${rowMarker}="enabled"]`).addEventListener('click', event => {
+    const bind = (id, handler) => section.querySelector(`[${rowMarker}="${id}"]`)?.addEventListener('click', handler);
+    bind('enabled', event => {
       event.stopPropagation();
       openChoiceMenu(event.currentTarget, [
         { key: 'enabled', label: '\u5f00\u542f' },
@@ -106,11 +142,11 @@
         showPluginToast(`\u4e0b\u8f7d\u97f3\u4e50\u5df2${state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
       });
     });
-    section.querySelector(`[${rowMarker}="bridge"]`).addEventListener('click', event => {
+    bind('bridge', event => {
       event.stopPropagation();
       startLocalBridge(section);
     });
-    section.querySelector(`[${rowMarker}="quality"]`).addEventListener('click', event => {
+    bind('quality', event => {
       event.stopPropagation();
       openChoiceMenu(event.currentTarget, qualityOptions(lastPlayable), state.quality, key => {
         state.quality = key;
@@ -119,15 +155,75 @@
         showPluginToast(`\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${qualityLabels[key] || key}`, true);
       });
     });
-    section.querySelector(`[${rowMarker}="directory"]`).addEventListener('click', event => {
+    bind('format', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, audioFormatOptions(), state.outputFormat, key => {
+        state.outputFormat = normalizeAudioFormat(key);
+        saveState();
+        updateSettingValues(section);
+        showPluginToast(`\u8f93\u51fa\u97f3\u9891\u683c\u5f0f\u5df2\u8bbe\u4e3a${audioFormatLabel(state.outputFormat)}`, true);
+      });
+    });
+    bind('directory', event => {
       event.stopPropagation();
       chooseDirectory();
     });
-    section.querySelector(`[${rowMarker}="audio"]`).addEventListener('click', event => {
+    bind('lyrics', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'enabled', label: '\u5f00\u542f' },
+        { key: 'disabled', label: '\u5173\u95ed' },
+      ], state.lyricsDownload ? 'enabled' : 'disabled', key => {
+        state.lyricsDownload = key === 'enabled';
+        saveState();
+        updateSettingValues(section);
+        showPluginToast(`\u6b4c\u8bcd\u6587\u4ef6\u4e0b\u8f7d\u5df2${state.lyricsDownload ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
+      });
+    });
+    bind('concurrency', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, Array.from({ length: 8 }, (_, index) => ({ key: String(index + 1), label: `${index + 1} \u5e76\u53d1` })), String(state.concurrency), key => {
+        state.concurrency = Math.max(1, Math.min(8, Number(key) || 3));
+        saveState();
+        updateSettingValues(section);
+        getDownloadApplication().setConcurrency?.(state.concurrency);
+        showPluginToast(`\u4e0b\u8f7d\u5e76\u53d1\u5df2\u8bbe\u4e3a${state.concurrency}`, true);
+      });
+    });
+    bind('batchMode', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'highest', label: '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)' },
+        { key: 'specified', label: '\u6307\u5b9a\u97f3\u8d28' },
+      ], state.batchMode, key => {
+        state.batchMode = key === 'specified' ? 'specified' : 'highest';
+        saveState();
+        updateSettingValues(section);
+        showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28'}`, true);
+      });
+    });
+    bind('visual', event => {
+      event.stopPropagation();
+      openVisualSettings();
+    });
+    bind('fullscreenBeta', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'enabled', label: '\u5f00\u542f (beta)' },
+        { key: 'disabled', label: '\u5173\u95ed' },
+      ], state.fullscreenBeta ? 'enabled' : 'disabled', key => {
+        state.fullscreenBeta = key === 'enabled';
+        saveState();
+        updateSettingValues(section);
+        syncVisualFullscreenButton();
+        showPluginToast(`\u5168\u5c4f\u6b4c\u8bcd\u821e\u53f0 (beta)\u5df2${state.fullscreenBeta ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
+      });
+    });
+    bind('audio', event => {
       event.stopPropagation();
       openAudioDialog();
     });
-    section.querySelector(`[${rowMarker}="devtools"]`)?.addEventListener('click', event => {
+    bind('devtools', event => {
       event.stopPropagation();
       openChoiceMenu(event.currentTarget, [
         { key: 'enabled', label: '\u5f00\u542f' },
