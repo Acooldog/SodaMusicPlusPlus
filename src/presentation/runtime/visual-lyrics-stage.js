@@ -57,6 +57,11 @@
   }
 
   function visualLyricWindow(host) {
+    const now = performance.now();
+    if (visualLyricsStageWindowCache?.host === host
+      && now - visualLyricsStageWindowAt < 96) {
+      return visualLyricsStageWindowCache;
+    }
     const active = findActiveVisualLyric(host);
     const knownActiveText = cleanVisualLyricText(active?.textContent);
     const entries = visualLyricCandidates(host);
@@ -77,7 +82,9 @@
       offset,
       text: entries[activeIndex + offset]?.text || (offset === 0 ? activeText : ''),
     }));
-    return { activeText, lines, entries };
+    visualLyricsStageWindowAt = now;
+    visualLyricsStageWindowCache = { host, activeText, lines, entries };
+    return visualLyricsStageWindowCache;
   }
 
   function hasRenderableVisualLyrics(host) {
@@ -202,6 +209,8 @@
     visualLyricsStageStartedAt = 0;
     visualLyricsStageRhythmOffset = 0;
     visualLyricsStageRhythmVelocity = 0;
+    visualLyricsStageWindowAt = 0;
+    visualLyricsStageWindowCache = undefined;
   }
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {

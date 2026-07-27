@@ -113,8 +113,16 @@
     };
   }
 
-  function visualRhythmMotion(particle, audioState, rhythmFrame) {
-    if (!audioState.playing) return { x: 0, y: 0, scale: 0 };
+  const visualRhythmMotionResult = { x: 0, y: 0, scale: 0 };
+
+  function visualRhythmMotion(particle, audioState, rhythmFrame, rhythmEffect) {
+    const result = visualRhythmMotionResult;
+    if (!audioState.playing) {
+      result.x = 0;
+      result.y = 0;
+      result.scale = 0;
+      return result;
+    }
     const x = particle.normalX - 0.5;
     const y = particle.normalY - 0.5;
     const distance = Math.sqrt(x * x + y * y);
@@ -128,31 +136,27 @@
       + Math.sin(wavePhase * 0.47 + time * 1.2) * 0.28;
     const lift = travelingWave * rhythmFrame.waveHeight;
     const liftScale = Math.max(0, travelingWave) * rhythmFrame.waveHeight * 1.5;
-    const rhythmEffect = visualPresentationSettings().rhythmEffect;
     if (rhythmEffect === 'wave') {
-      return {
-        x: Math.sin(time * 4.6 + particle.normalY * 16 + phase) * 0.18 * strength,
-        y: lift * 1.15 + Math.sin(time * 3.8 + particle.normalX * 13 - phase) * 0.1 * strength,
-        scale: 0.1 + liftScale + audioState.pulse * 0.18,
-      };
+      result.x = Math.sin(time * 4.6 + particle.normalY * 16 + phase) * 0.18 * strength;
+      result.y = lift * 1.15 + Math.sin(time * 3.8 + particle.normalX * 13 - phase) * 0.1 * strength;
+      result.scale = 0.1 + liftScale + audioState.pulse * 0.18;
+      return result;
     }
     if (rhythmEffect === 'pulse') {
       const pulse = (Math.sin(time * 3.2 + phase) + 1) * 0.5;
       const radial = (0.08 + pulse * 0.16 + audioState.beat * 0.2) * strength;
-      return {
-        x: x * radial,
-        y: y * radial + lift * 0.88,
-        scale: radial * 1.6 + liftScale,
-      };
+      result.x = x * radial;
+      result.y = y * radial + lift * 0.88;
+      result.scale = radial * 1.6 + liftScale;
+      return result;
     }
     if (rhythmEffect === 'vortex') {
       const rotation = (0.16 + audioState.beat * 0.28) * strength * (1 - distance * 0.7);
       const radial = Math.sin(time * 2.8 + distance * 18 + phase) * 0.08 * strength;
-      return {
-        x: -y * rotation + (x / safeDistance) * radial,
-        y: x * rotation + (y / safeDistance) * radial + lift * 0.82,
-        scale: (0.08 + audioState.beat * 0.22) * (1 - distance * 0.45) + liftScale,
-      };
+      result.x = -y * rotation + (x / safeDistance) * radial;
+      result.y = x * rotation + (y / safeDistance) * radial + lift * 0.82;
+      result.scale = (0.08 + audioState.beat * 0.22) * (1 - distance * 0.45) + liftScale;
+      return result;
     }
     const ring = Math.sin(distance * 34 - time * 7.2 + phase);
     const ringStrength = (0.14 + audioState.onset * 0.28 + audioState.beat * 0.2)
@@ -168,10 +172,8 @@
       rippleX += (pointDx / Math.max(0.001, pointDistance)) * pointWave * pointFalloff * strength;
       rippleY += (pointDy / Math.max(0.001, pointDistance)) * pointWave * pointFalloff * strength;
     }
-    return {
-      x: rippleX,
-      y: rippleY + lift,
-      scale: (0.1 + audioState.beat * 0.26) * (1 - distance * 0.42)
-        + liftScale,
-    };
+    result.x = rippleX;
+    result.y = rippleY + lift;
+    result.scale = (0.1 + audioState.beat * 0.26) * (1 - distance * 0.42) + liftScale;
+    return result;
   }
