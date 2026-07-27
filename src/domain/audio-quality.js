@@ -47,5 +47,12 @@ export function audioQualityMatches(actual, requested) {
 
 export function bestAvailableAudioQuality(keys = []) {
   const available = new Set(keys.map(normalizeAudioQuality));
-  return [...definitions].reverse().map(item => item.key).find(key => available.has(key)) || '';
+  const preference = ['spatial', 'lossless', 'hi_res', 'highest', 'higher', 'medium', 'adapt', 'adapt_lower', 'adapt_lowest'];
+  return preference.find(key => available.has(key)) || '';
+}
+
+export function fallbackAudioQuality(keys = [], strategy = 'highest') {
+  const available = keys.map(normalizeAudioQuality);
+  if (strategy === 'adaptive' && available.includes('adapt')) return 'adapt';
+  return bestAvailableAudioQuality(available);
 }

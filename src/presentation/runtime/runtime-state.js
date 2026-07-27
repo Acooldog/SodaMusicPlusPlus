@@ -64,11 +64,15 @@
     const defaults = {
       coverX: 0,
       coverY: 0,
+      lyricsX: 0,
+      lyricsY: 0,
       lyricFont: 'MiSans, -apple-system, BlinkMacSystemFont, sans-serif',
       lyricColor: '#ffffff',
       lyricSize: 30,
       particleCount: 2048,
       rhythmEffect: 'ripple',
+      lyricTheme: 'particle',
+      coverTheme: 'particle',
       backgroundPath: visualWallpaperDefaultPath,
       backgroundBlur: 12,
       disableNativeLyricsBackdrop: false,
@@ -78,15 +82,19 @@
       return {
         coverX: Number.isFinite(Number(stored.coverX)) ? Math.max(-50, Math.min(50, Number(stored.coverX))) : defaults.coverX,
         coverY: Number.isFinite(Number(stored.coverY)) ? Math.max(-50, Math.min(50, Number(stored.coverY))) : defaults.coverY,
+        lyricsX: Number.isFinite(Number(stored.lyricsX)) ? Math.max(-480, Math.min(480, Number(stored.lyricsX))) : defaults.lyricsX,
+        lyricsY: Number.isFinite(Number(stored.lyricsY)) ? Math.max(-360, Math.min(360, Number(stored.lyricsY))) : defaults.lyricsY,
         lyricFont: typeof stored.lyricFont === 'string' && stored.lyricFont ? stored.lyricFont : defaults.lyricFont,
         lyricColor: /^#[0-9a-f]{6}$/i.test(stored.lyricColor || '') ? stored.lyricColor : defaults.lyricColor,
-        lyricSize: Number.isFinite(Number(stored.lyricSize)) ? Math.max(16, Math.min(64, Number(stored.lyricSize))) : defaults.lyricSize,
+        lyricSize: Number.isFinite(Number(stored.lyricSize)) ? Math.max(16, Math.min(96, Number(stored.lyricSize))) : defaults.lyricSize,
         particleCount: Number.isFinite(Number(stored.particleCount))
           ? Math.max(256, Math.min(4096, Math.round(Number(stored.particleCount) / 128) * 128))
           : defaults.particleCount,
         rhythmEffect: visualRhythmEffects.some(effect => effect.key === stored.rhythmEffect)
           ? stored.rhythmEffect
           : defaults.rhythmEffect,
+        lyricTheme: stored.lyricTheme === 'native' ? 'native' : 'particle',
+        coverTheme: stored.coverTheme === 'native' ? 'native' : 'particle',
         backgroundPath: typeof stored.backgroundPath === 'string' && stored.backgroundPath.trim()
           ? stored.backgroundPath.trim()
           : defaults.backgroundPath,

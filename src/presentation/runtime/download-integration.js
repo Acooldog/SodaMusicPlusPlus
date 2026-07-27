@@ -90,6 +90,7 @@
         qualityLabels,
         normalizeQuality: normalizeAudioQuality,
         bestAvailableQuality: bestAvailableAudioQuality,
+        fallbackQuality: fallbackAudioQuality,
         bridgeReady: () => isLocalBridgeRunning(),
         getLyrics: currentLyricsText,
         getCoverData,
@@ -137,6 +138,13 @@
     if (section.__sodaPluginRowsBound) return;
     section.__sodaPluginRowsBound = true;
     const bind = (id, handler) => section.querySelector(`[${rowMarker}="${id}"]`)?.addEventListener('click', handler);
+    const refreshVisualSettings = () => {
+      saveVisualSettings();
+      updateSettingValues(section);
+      applyVisualSettings(visibleLyricsHost());
+      syncVisualStage();
+      syncVisualLyricsStage();
+    };
     bind('enabled', event => {
       event.stopPropagation();
       openChoiceMenu(event.currentTarget, [
@@ -209,9 +217,94 @@
         showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28'}`, true);
       });
     });
-    bind('visual', event => {
+    bind('fallbackStrategy', event => {
       event.stopPropagation();
-      openVisualSettings();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'highest', label: '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)' },
+        { key: 'adaptive', label: '\u81ea\u9002\u5e94' },
+      ], state.fallbackStrategy, key => {
+        state.fallbackStrategy = key === 'adaptive' ? 'adaptive' : 'highest';
+        saveState();
+        updateSettingValues(section);
+        showPluginToast(`\u97f3\u8d28\u4e0d\u5b58\u5728\u65f6\u5df2\u8bbe\u4e3a${state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28'}`, true);
+      });
+    });
+    bind('lyricTheme', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'particle', label: '\u7c92\u5b50\u6b4c\u8bcd' },
+        { key: 'native', label: '\u6c7d\u6c34\u539f\u751f' },
+      ], visualSettings.lyricTheme, key => {
+        visualSettings.lyricTheme = key;
+        refreshVisualSettings();
+        showPluginToast(`\u6b4c\u8bcd\u9875\u4e3b\u9898\u5df2\u8bbe\u4e3a${key === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd'}`, true);
+      });
+    });
+    bind('coverTheme', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        { key: 'particle', label: '\u66f2\u9762\u955c\u7c92\u5b50' },
+        { key: 'native', label: '\u6c7d\u6c34\u539f\u751f' },
+      ], visualSettings.coverTheme, key => {
+        visualSettings.coverTheme = key;
+        refreshVisualSettings();
+        showPluginToast(`\u6b4c\u8bcd\u9875\u5c01\u9762\u5df2\u8bbe\u4e3a${key === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50'}`, true);
+      });
+    });
+    bind('background', event => {
+      event.stopPropagation();
+      const value = window.prompt('\u80cc\u666f\u89c6\u9891\u8def\u5f84', visualSettings.backgroundPath);
+      if (typeof value !== 'string' || !value.trim()) return;
+      visualSettings.backgroundPath = value.trim();
+      refreshVisualSettings();
+      showPluginToast('\u80cc\u666f\u89c6\u9891\u5df2\u66f4\u65b0', true);
+    });
+    bind('backgroundBlur', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [0, 4, 8, 12, 16, 20, 24, 28, 32].map(value => ({ key: String(value), label: `${value}px` })), String(visualSettings.backgroundBlur), key => {
+        visualSettings.backgroundBlur = Number(key);
+        refreshVisualSettings();
+        showPluginToast(`\u80cc\u666f\u6a21\u7cca\u5ea6\u5df2\u8bbe\u4e3a${key}px`, true);
+      });
+    });
+    bind('lyricFont', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [
+        ['MiSans, -apple-system, BlinkMacSystemFont, sans-serif', 'MiSans'],
+        ['Arial, sans-serif', 'Arial'],
+        ['Georgia, serif', 'Georgia'],
+      ].map(([key, label]) => ({ key, label })), visualSettings.lyricFont, key => {
+        visualSettings.lyricFont = key;
+        refreshVisualSettings();
+      });
+    });
+    bind('lyricColor', event => {
+      event.stopPropagation();
+      const value = window.prompt('\u6b4c\u8bcd\u989c\u8272\uff08#RRGGBB\uff09', visualSettings.lyricColor);
+      if (!/^#[0-9a-f]{6}$/i.test(value || '')) return;
+      visualSettings.lyricColor = value;
+      refreshVisualSettings();
+    });
+    bind('lyricSize', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [18, 22, 26, 30, 36, 44, 52, 64, 76, 88, 96].map(value => ({ key: String(value), label: `${value}px` })), String(visualSettings.lyricSize), key => {
+        visualSettings.lyricSize = Number(key);
+        refreshVisualSettings();
+      });
+    });
+    bind('particleCount', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, [512, 1024, 1536, 2048, 3072, 4096].map(value => ({ key: String(value), label: `${value}` })), String(visualSettings.particleCount), key => {
+        visualSettings.particleCount = Number(key);
+        refreshVisualSettings();
+      });
+    });
+    bind('rhythmEffect', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, visualRhythmEffects.map(item => ({ key: item.key, label: item.label })), visualSettings.rhythmEffect, key => {
+        visualSettings.rhythmEffect = key;
+        refreshVisualSettings();
+      });
     });
     bind('fullscreenBeta', event => {
       event.stopPropagation();

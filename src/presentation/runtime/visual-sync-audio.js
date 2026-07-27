@@ -1,7 +1,7 @@
   function syncVisualStage() {
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
-    if (visualMode !== visualModeKey) {
+    if (visualMode !== visualModeKey || visualSettings.coverTheme === 'native') {
       stopVisualBackground();
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));

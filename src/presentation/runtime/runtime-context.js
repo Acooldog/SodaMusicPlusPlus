@@ -27,6 +27,7 @@
     outputFormat: 'source',
     concurrency: 3,
     batchMode: 'highest',
+    fallbackStrategy: 'highest',
   };
   const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
   const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
@@ -85,6 +86,7 @@
     outputFormat: audioFormatDefaults.outputFormat,
     concurrency: audioFormatDefaults.concurrency,
     batchMode: audioFormatDefaults.batchMode,
+    fallbackStrategy: audioFormatDefaults.fallbackStrategy,
     quality: 'highest',
     directory: 'C:/QiShuiDownload',
   }, qualityLabels);
@@ -148,6 +150,7 @@
   let visualLyricsStageViewport;
   let visualLyricsStageHost;
   let visualLyricsStageLines = [];
+  let visualLyricsStageExitLine;
   let visualLyricsStageText = '';
   let visualLyricsStageStartedAt = 0;
   let visualLyricsStageFrame;

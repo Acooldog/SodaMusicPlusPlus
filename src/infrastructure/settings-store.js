@@ -15,6 +15,7 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
         outputFormat: normalizeAudioFormat(stored.outputFormat || defaults.outputFormat),
         concurrency: Math.max(1, Math.min(8, Number(stored.concurrency) || Number(defaults.concurrency) || 3)),
         batchMode: stored.batchMode === 'specified' ? 'specified' : (defaults.batchMode || 'highest'),
+        fallbackStrategy: stored.fallbackStrategy === 'adaptive' ? 'adaptive' : (defaults.fallbackStrategy || 'highest'),
         quality: typeof storedQuality === 'string' && qualityLabels[storedQuality]
           ? storedQuality
           : defaults.quality,
@@ -38,6 +39,7 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
           outputFormat: normalizeAudioFormat(value.outputFormat),
           concurrency: Math.max(1, Math.min(8, Number(value.concurrency) || 3)),
           batchMode: value.batchMode === 'specified' ? 'specified' : 'highest',
+          fallbackStrategy: value.fallbackStrategy === 'adaptive' ? 'adaptive' : 'highest',
           quality: value.quality,
         directory: value.directory,
       }));

@@ -74,6 +74,7 @@ export function createDownloadController(deps) {
   });
 
   function openPage() {
+    deps.document.body.classList.add('soda-plugin-download-page-open');
     sidebarView.mount();
     const page = listView.ensurePage() || listView.getPage() || listView.createPage();
     if (!page) return;
@@ -82,6 +83,7 @@ export function createDownloadController(deps) {
   }
 
   function closePage() {
+    deps.document.body.classList.remove('soda-plugin-download-page-open');
     sidebarView.setActive(false);
     listView.closePage();
   }

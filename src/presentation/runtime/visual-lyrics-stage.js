@@ -88,7 +88,8 @@
     surface.style.top = `${Math.round(rect.top)}px`;
     surface.style.width = `${Math.round(rect.width)}px`;
     surface.style.height = `${Math.round(rect.height)}px`;
-    surface.style.setProperty('--soda-plugin-lyrics-stage-size', `${Math.max(20, Math.min(58, rect.height * 0.16))}px`);
+    surface.style.transform = `translate3d(${Math.round(visualSettings.lyricsX)}px, ${Math.round(visualSettings.lyricsY)}px, 0)`;
+    surface.style.setProperty('--soda-plugin-lyrics-stage-size', `${Math.max(16, Math.min(96, Number(visualSettings.lyricSize) || 30))}px`);
     const lyricWindow = visualLyricWindow(host);
     const diagnostics = {
       host: describeElement(host),
@@ -105,6 +106,18 @@
       debugLog('visual-lyrics-stage-render', diagnostics);
     }
     if (lyricWindow.activeText !== visualLyricsStageText) {
+      if (visualLyricsStageText && visualLyricsStageViewport) {
+        visualLyricsStageExitLine?.remove();
+        visualLyricsStageExitLine = document.createElement('div');
+        visualLyricsStageExitLine.className = 'soda-plugin-mineradio-reference-line soda-plugin-lyrics-stage-line soda-plugin-mineradio-reference-line-exit';
+        visualLyricsStageExitLine.textContent = visualLyricsStageText;
+        visualLyricsStageExitLine.style.setProperty('--soda-plugin-lyrics-stage-size', `${Math.max(16, Math.min(96, Number(visualSettings.lyricSize) || 30))}px`);
+        visualLyricsStageViewport.appendChild(visualLyricsStageExitLine);
+        window.setTimeout(() => {
+          visualLyricsStageExitLine?.remove();
+          visualLyricsStageExitLine = undefined;
+        }, 900);
+      }
       visualLyricsStageText = lyricWindow.activeText;
       visualLyricsStageStartedAt = now;
     }
@@ -118,9 +131,9 @@
       const distance = entry.offset;
       const visibility = entry.text ? (distance === 0 ? 1 : Math.max(0.12, 0.52 - Math.abs(distance) * 0.14)) : 0;
       const bob = distance === 0
-        ? Math.sin(time * 1.8) * (1.5 + beat * 6) - beat * 8
+        ? Math.sin(time * 1.8) * (3 + beat * 16) - beat * 16
         : Math.sin(time * 0.9 + index) * 1.2;
-      const scale = distance === 0 ? 1 + beat * 0.045 + pulse * 0.02 : 0.78 + (2 - Math.abs(distance)) * 0.07;
+      const scale = distance === 0 ? 1 + beat * 0.09 + pulse * 0.04 : 0.78 + (2 - Math.abs(distance)) * 0.07;
       line.textContent = entry.text;
       line.hidden = !entry.text;
       line.dataset.sodaPluginLyricsStagePosition = String(distance);
@@ -138,7 +151,7 @@
       visualLyricsStageFrame = undefined;
       if (!visualLyricsStageSurface || visualStage?.isConnected) return;
       const host = visibleLyricsHost();
-      if (host && visualMode === visualModeKey && !shouldUseFullscreenParticleDensity()) {
+      if (host && visualMode === visualModeKey && visualSettings.lyricTheme === 'particle' && !shouldUseFullscreenParticleDensity()) {
         renderVisualLyricsStage(host, now, readVisualAudioState(now));
         visualLyricsStageFrame = window.requestAnimationFrame(frame);
       }
@@ -153,6 +166,8 @@
       node.classList.remove('soda-plugin-native-lyrics-stage-hidden');
     });
     visualLyricsStageSurface?.remove();
+    visualLyricsStageExitLine?.remove();
+    visualLyricsStageExitLine = undefined;
     visualLyricsStageSurface = undefined;
     visualLyricsStageViewport = undefined;
     visualLyricsStageHost = undefined;
@@ -163,8 +178,9 @@
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {
     const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
-    if (visualMode !== visualModeKey || !host) {
+    if (visualMode !== visualModeKey || visualSettings.lyricTheme === 'native' || !host) {
       stopVisualLyricsStage();
+      host?.classList.remove('soda-plugin-native-lyrics-stage-hidden');
       return;
     }
     if (shouldUseFullscreenParticleDensity()) {

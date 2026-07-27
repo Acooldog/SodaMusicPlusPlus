@@ -51,6 +51,7 @@
       createRow('lyrics', '\u662f\u5426\u5f00\u542f\u6b4c\u8bcd\u6587\u4ef6\u4e0b\u8f7d', state.lyricsDownload ? '\u5f00\u542f' : '\u5173\u95ed'),
       createRow('concurrency', '\u4e0b\u8f7d\u5e76\u53d1\u6570', `${state.concurrency}`),
       createRow('batchMode', '\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28', state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)'),
+      createRow('fallbackStrategy', '\u6307\u5b9a\u97f3\u8d28\u4e0d\u5b58\u5728\u65f6', state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)'),
     );
     section.append(title, card);
     return section;
@@ -66,7 +67,15 @@
     const card = mark(document.createElement('div'), cardScope);
     card.className = 'card soda-plugin-settings-card';
     card.append(
-      createRow('visual', '\u6b4c\u8bcd\u4e0e\u89c6\u89c9\u8bbe\u7f6e', '\u6253\u5f00'),
+      createRow('lyricTheme', '\u6b4c\u8bcd\u9875\u4e3b\u9898', visualSettings.lyricTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd'),
+      createRow('coverTheme', '\u6b4c\u8bcd\u9875\u5c01\u9762\u4e3b\u9898', visualSettings.coverTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50'),
+      createRow('background', '\u80cc\u666f\u89c6\u9891', visualSettings.backgroundPath),
+      createRow('backgroundBlur', '\u80cc\u666f\u89c6\u9891\u6a21\u7cca\u5ea6', `${visualSettings.backgroundBlur}px`),
+      createRow('lyricFont', '\u6b4c\u8bcd\u5b57\u4f53', visualSettings.lyricFont.split(',')[0]),
+      createRow('lyricColor', '\u6b4c\u8bcd\u989c\u8272', visualSettings.lyricColor),
+      createRow('lyricSize', '\u6b4c\u8bcd\u5927\u5c0f', `${visualSettings.lyricSize}px`),
+      createRow('particleCount', '\u7c92\u5b50\u6570\u91cf', `${visualSettings.particleCount}`),
+      createRow('rhythmEffect', '\u7c92\u5b50\u5f8b\u52a8', visualRhythmEffects.find(item => item.key === visualSettings.rhythmEffect)?.label || visualSettings.rhythmEffect),
       createRow('fullscreenBeta', '\u5168\u5c4f\u6b4c\u8bcd\u821e\u53f0 (beta)', state.fullscreenBeta ? '\u5f00\u542f' : '\u5173\u95ed'),
       createRow('audio', '\u81ea\u5b9a\u4e49\u97f3\u6548', audioSettings.customEnabled ? '\u5df2\u542f\u7528' : '\u672a\u542f\u7528'),
       createRow('devtools', '\u5f00\u53d1\u8005\u8c03\u8bd5\u5de5\u5177', state.devTools ? '\u5f00\u542f' : '\u5173\u95ed'),
@@ -106,6 +115,16 @@
     const devtools = section.querySelector('[data-soda-plugin-value-devtools]');
     const concurrency = section.querySelector('[data-soda-plugin-value-concurrency]');
     const batchMode = section.querySelector('[data-soda-plugin-value-batchMode]');
+    const fallbackStrategy = section.querySelector('[data-soda-plugin-value-fallbackStrategy]');
+    const lyricTheme = section.querySelector('[data-soda-plugin-value-lyricTheme]');
+    const coverTheme = section.querySelector('[data-soda-plugin-value-coverTheme]');
+    const background = section.querySelector('[data-soda-plugin-value-background]');
+    const backgroundBlur = section.querySelector('[data-soda-plugin-value-backgroundBlur]');
+    const lyricFont = section.querySelector('[data-soda-plugin-value-lyricFont]');
+    const lyricColor = section.querySelector('[data-soda-plugin-value-lyricColor]');
+    const lyricSize = section.querySelector('[data-soda-plugin-value-lyricSize]');
+    const particleCount = section.querySelector('[data-soda-plugin-value-particleCount]');
+    const rhythmEffect = section.querySelector('[data-soda-plugin-value-rhythmEffect]');
     if (enabled) enabled.textContent = state.enabled ? '\u5f00\u542f' : '\u5173\u95ed';
     if (bridge) bridge.textContent = bridgeStatusLabel();
     if (quality) quality.textContent = qualityLabels[state.quality] || state.quality;
@@ -114,7 +133,16 @@
     if (lyrics) lyrics.textContent = state.lyricsDownload ? '\u5f00\u542f' : '\u5173\u95ed';
     if (concurrency) concurrency.textContent = `${state.concurrency}`;
     if (batchMode) batchMode.textContent = state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)';
-    if (visual) visual.textContent = '\u6253\u5f00';
+    if (fallbackStrategy) fallbackStrategy.textContent = state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)';
+    if (lyricTheme) lyricTheme.textContent = visualSettings.lyricTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd';
+    if (coverTheme) coverTheme.textContent = visualSettings.coverTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50';
+    if (background) background.textContent = visualSettings.backgroundPath;
+    if (backgroundBlur) backgroundBlur.textContent = `${visualSettings.backgroundBlur}px`;
+    if (lyricFont) lyricFont.textContent = visualSettings.lyricFont.split(',')[0];
+    if (lyricColor) lyricColor.textContent = visualSettings.lyricColor;
+    if (lyricSize) lyricSize.textContent = `${visualSettings.lyricSize}px`;
+    if (particleCount) particleCount.textContent = `${visualSettings.particleCount}`;
+    if (rhythmEffect) rhythmEffect.textContent = visualRhythmEffects.find(item => item.key === visualSettings.rhythmEffect)?.label || visualSettings.rhythmEffect;
     if (fullscreenBeta) fullscreenBeta.textContent = state.fullscreenBeta ? '\u5f00\u542f' : '\u5173\u95ed';
     if (audio) audio.textContent = audioSettings.customEnabled ? '\u5df2\u542f\u7528' : '\u672a\u542f\u7528';
     if (devtools) devtools.textContent = state.devTools ? '\u5f00\u542f' : '\u5173\u95ed';
