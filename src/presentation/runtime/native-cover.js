@@ -119,8 +119,32 @@
       .forEach(node => setVisualCoverNodeHidden(node, false));
   }
 
+  function visualCoverContextNodes() {
+    const image = visualCoveredImage || visualStageCoverElement;
+    const base = image?.getBoundingClientRect();
+    const host = visualStageHostElement?.isConnected ? visualStageHostElement : undefined;
+    const nodes = new Set([image, visualCoverContainer].filter(Boolean));
+    if (!base?.width || !base.height) return nodes;
+    let cursor = visualCoverContainer || image;
+    for (let depth = 0; cursor && depth < 5; depth += 1, cursor = cursor.parentElement) {
+      if (cursor === host || cursor === document.body) break;
+      const rect = cursor.getBoundingClientRect();
+      const ratio = rect.width / Math.max(1, rect.height);
+      const nearCoverSize = rect.width >= base.width * 0.82
+        && rect.width <= base.width * 2.4
+        && rect.height >= base.height * 0.82
+        && rect.height <= base.height * 2.4;
+      if (nearCoverSize && ratio > 0.72 && ratio < 1.38) nodes.add(cursor);
+    }
+    return nodes;
+  }
+
   function setVisualCoverSourceHidden(hidden) {
-    const nodes = new Set([visualCoveredImage, visualCoverContainer].filter(Boolean));
+    const nodes = visualCoverContextNodes();
+    debugLogThrottled('visual-cover-source-visibility', {
+      hidden,
+      nodes: [...nodes].slice(0, 6).map(describeElement),
+    }, 1200, 'visual-cover-source-visibility');
     nodes.forEach(node => setVisualCoverNodeHidden(node, hidden));
     if (!hidden) {
       [...visualCoverInlineStyleSnapshots.keys()]

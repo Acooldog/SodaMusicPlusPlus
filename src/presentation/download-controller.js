@@ -52,6 +52,7 @@ export function createDownloadController(deps) {
       phase: payload.phase || record.phase,
       chunkId: payload.chunkId || record.chunkId || '',
       output: payload.output || record.output || '',
+      lyrics: payload.lyrics || record.lyrics || '',
       error: payload.error || record.error || '',
       validated: payload.validated === true || record.validated === true,
       cover: payload.cover || record.cover || '',

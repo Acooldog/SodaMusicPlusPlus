@@ -14,8 +14,9 @@
   }
 
   function activeNavigationText() {
-    return [...document.querySelectorAll('.nav-item.active, .nav-item.is-active, [role="tab"][aria-selected="true"]')]
-      .map(node => String(node.textContent || '').trim()).join(' ');
+    return [...document.querySelectorAll(
+      '.nav-item.active, .nav-item.is-active, [role="tab"][aria-selected="true"]',
+    )].map(node => String(node.textContent || '').replace(/\s+/g, '').trim()).join(' ');
   }
 
   function locatePlaylistContext() {
@@ -23,6 +24,9 @@
     const heading = [...document.querySelectorAll('button, .button, [role="button"]')]
       .find(node => /^播放全部/.test(String(node.textContent || '').trim()));
     if (!heading) return undefined;
+    const navigation = activeNavigationText();
+    if (['\u5386\u53f2\u64ad\u653e', '\u63a8\u8350', '\u542c\u6b4c\u6a21\u5f0f', '\u641c\u7d22', '\u4e0b\u8f7d\u5217\u8868']
+      .some(label => navigation.includes(label))) return undefined;
     if (/(历史播放|推荐|听歌模式|搜索|下载列表)/.test(activeNavigationText())) return undefined;
     const page = heading.closest('.page') || document.body;
     let scope = heading.closest('.playlist-header, [class*="playlist-header"], [class*="playlist-detail"], [class*="album-detail"]');
@@ -123,8 +127,12 @@
       event.preventDefault();
       event.stopPropagation();
       selectedBatchRows().forEach(row => {
-        const playable = playableFromElement(row);
+        const playable = playableFromBatchRow(row);
         if (!playable) return;
+        debugLog('batch-download-row', {
+          row: describeElement(row),
+          playable: summarizePlayable(playable),
+        });
         const available = availableAudioQualityKeys(playable);
         const quality = state.batchMode === 'highest'
           ? bestAvailableAudioQuality(available) || state.quality

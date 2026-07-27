@@ -139,6 +139,9 @@ class RestoreService {
         try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
         if (code === 0 && result?.ok !== false) {
           const output = this.finalizeOutput(result?.output || '', normalized, result || {});
+          const lyrics = normalized.lyricsEnabled && normalized.lyricsText
+            ? this.writeLyrics(normalized, output)
+            : '';
           this.events.publish('download-progress', input, jobId, {
             status: 'downloading',
             progress: 92,
@@ -151,6 +154,7 @@ class RestoreService {
             phase: '\u4e0b\u8f7d\u5b8c\u6210',
             chunkId: result?.chunkId || '',
             output,
+            lyrics,
             validated: result?.validated === true,
             size: result?.size || 0,
           });
@@ -158,13 +162,19 @@ class RestoreService {
             jobId,
             chunkId: result?.chunkId || '',
             output,
+            lyrics,
             validated: result?.validated === true,
             size: result?.size || 0,
           });
-          const lyrics = normalized.lyricsEnabled && normalized.lyricsText
-            ? this.writeLyrics(normalized, output)
-            : '';
           if (lyrics) this.logger('lyrics-written', { jobId, output: lyrics });
+          else if (normalized.lyricsEnabled) {
+            this.logger('lyrics-write-skipped', {
+              jobId,
+              title: normalized.title,
+              reason: normalized.lyricsText ? 'unknown' : 'lyrics-text-empty',
+              outputDir: normalized.outputDir,
+            });
+          }
           resolve({ ...(result || { ok: true }), output, lyrics });
           return;
         }

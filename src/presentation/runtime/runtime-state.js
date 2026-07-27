@@ -78,6 +78,7 @@
       backgroundPath: visualWallpaperDefaultPath,
       backgroundBlur: 12,
       disableNativeLyricsBackdrop: false,
+      themeLinkVersion: 1,
     };
     try {
       const stored = JSON.parse(localStorage.getItem(visualSettingsStorageKey) || '{}');
@@ -97,8 +98,12 @@
         rhythmEffect: visualRhythmEffects.some(effect => effect.key === stored.rhythmEffect)
           ? stored.rhythmEffect
           : defaults.rhythmEffect,
-        lyricTheme: stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle',
-        coverTheme: stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle',
+        lyricTheme: stored.themeLinkVersion === 1
+          ? (stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle')
+          : defaults.lyricTheme,
+        coverTheme: stored.themeLinkVersion === 1
+          ? (stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle')
+          : defaults.coverTheme,
         backgroundPath: typeof stored.backgroundPath === 'string' && stored.backgroundPath.trim()
           ? stored.backgroundPath.trim()
           : defaults.backgroundPath,
@@ -106,6 +111,7 @@
           ? Math.max(0, Math.min(32, Math.round(Number(stored.backgroundBlur))))
           : defaults.backgroundBlur,
         disableNativeLyricsBackdrop: stored.disableNativeLyricsBackdrop === true,
+        themeLinkVersion: stored.themeLinkVersion === 1 ? 1 : defaults.themeLinkVersion,
       };
     } catch (_) {
       return defaults;

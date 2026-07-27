@@ -29,6 +29,39 @@
     };
   }
 
+  function playableFromBatchRow(row) {
+    if (!row) return undefined;
+    const rowAttributePlayable = playableFromAttributes(row);
+    const expectedId = playableIdentity(rowAttributePlayable);
+    const candidates = [componentPlayable(row), rowAttributePlayable];
+    [...row.querySelectorAll('button, [role="button"], [data-track-id], [data-playable-id]')]
+      .slice(0, 16)
+      .forEach(node => {
+        candidates.push(playableFromAttributes(node), componentPlayable(node));
+      });
+    const identified = candidates
+      .filter(candidate => candidate && playableIdentity(candidate) && cleanSongText(candidate.name))
+      .filter(candidate => !expectedId || playableIdentity(candidate) === expectedId)
+      .sort((left, right) => {
+        const score = candidate => (
+          (Array.isArray(candidate.bit_rates) ? 4 : 0)
+          + (candidate.cover_url ? 2 : 0)
+          + (candidate.lyrics || candidate.lyric ? 2 : 0)
+          + (Array.isArray(candidate.artists) && candidate.artists.length ? 1 : 0)
+          + (candidate.album ? 1 : 0)
+        );
+        return score(right) - score(left);
+      })[0];
+    if (identified) return identified;
+    const fallback = playableFromRow(row);
+    if (fallback?.id) return fallback;
+    debugLog('batch-row-unidentified', {
+      row: describeElement(row),
+      vue: vueSnapshot(row),
+    });
+    return undefined;
+  }
+
   function playableFromElement(element) {
     if (!element) return undefined;
     return unwrapPlayable(element)

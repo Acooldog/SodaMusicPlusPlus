@@ -62,7 +62,7 @@ export function createDownloadApplicationService(deps) {
       deps.render();
       deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
       let lyricsText = '';
-      const coverData = await deps.getCoverData?.(playable) || '';
+      const coverData = await deps.getCoverData?.(playable, row) || '';
       let attemptedQuality = selectedQuality;
       let finalError;
       for (let index = 0; index < qualityCandidates.length; index += 1) {
@@ -81,9 +81,12 @@ export function createDownloadApplicationService(deps) {
           });
           await deps.cache.prepare(playable, row, attemptedQuality);
           if (!lyricsText) {
-            lyricsText = deps.getLyrics?.(playable) || '';
+            lyricsText = deps.getLyrics?.(playable, row) || '';
             deps.log(lyricsText ? 'lyrics-source' : 'lyrics-missing', {
               jobId,
+              title,
+              trackId: playable.id || playable.track?.id || '',
+              row: Boolean(row),
               enabled: deps.state.lyricsDownload,
               length: lyricsText.length,
               quality: attemptedQuality,
@@ -123,6 +126,7 @@ export function createDownloadApplicationService(deps) {
             phase: '\u4e0b\u8f7d\u5b8c\u6210',
             chunkId: result.chunkId || '',
             output: result.output || '',
+            lyrics: result.lyrics || '',
             validated: result.validated === true,
           });
           deps.notify(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);

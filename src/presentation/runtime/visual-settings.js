@@ -138,9 +138,34 @@
       '[class*="menu"][class*="active"]', '[class*="item"][class*="selected"]',
     ];
     const exactText = node => String(node?.textContent || '').replace(/\s+/g, '').trim() === '\u542c\u6b4c\u6a21\u5f0f';
-    if ([...document.querySelectorAll(activeSelectors.join(', '))].some(exactText)) return true;
-    return [...document.querySelectorAll('a, button, [role="tab"], [class*="nav"], [class*="menu"], [class*="item"]')]
-      .some(node => exactText(node) && /(active|selected|current)/i.test(String(node.className || '')));
+    const visible = node => {
+      if (!node) return false;
+      const rect = node.getBoundingClientRect();
+      const style = window.getComputedStyle(node);
+      return rect.width > 0 && rect.height > 0
+        && style.display !== 'none' && style.visibility !== 'hidden';
+    };
+    const active = [...document.querySelectorAll(activeSelectors.join(', '))]
+      .filter(node => visible(node) && exactText(node));
+    if (active.length) {
+      debugLogThrottled('visual-listening-mode-state', {
+        active: true,
+        matches: active.slice(0, 4).map(describeElement),
+      }, 1200, 'visual-listening-mode-state');
+      return true;
+    }
+    const fallback = [...document.querySelectorAll(
+      'a, button, [role="tab"], [class*="nav"], [class*="menu"], [class*="item"]',
+    )].filter(node => visible(node) && exactText(node)
+      && /(active|selected|current)/i.test(String(node.className || '')));
+    if (fallback.length) {
+      debugLogThrottled('visual-listening-mode-state', {
+        active: true,
+        matches: fallback.slice(0, 4).map(describeElement),
+      }, 1200, 'visual-listening-mode-state');
+      return true;
+    }
+    return false;
   }
 
   function visibleLyricsHost() {
@@ -157,7 +182,9 @@
       '.lyrics-container',
       '.lyrics-view',
       '.lyric-viewport',
+      '.scene-mode',
       '[class*="lyric"]',
+      '[class*="scene-mode"]',
       '[class*="Lyrics"]',
       '[class*="lyrics"]',
       '[data-testid*="lyric"]',

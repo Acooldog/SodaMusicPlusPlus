@@ -103,6 +103,7 @@
         state.enabled = key === 'enabled';
         saveState();
         updateSettingValues(section);
+        syncBatchDownloadControls();
         showPluginToast(`\u4e0b\u8f7d\u97f3\u4e50\u5df2${state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
       });
     });
@@ -186,6 +187,7 @@
       ], visualSettings.lyricTheme, key => {
         visualSettings.lyricTheme = key;
         visualSettings.coverTheme = key;
+        visualSettings.themeLinkVersion = 1;
         refreshVisualSettings();
         showPluginToast(`\u6b4c\u8bcd\u9875\u4e3b\u9898\u5df2\u8bbe\u4e3a${key === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd'}`, true);
       });
@@ -198,6 +200,7 @@
       ], visualSettings.coverTheme, key => {
         visualSettings.coverTheme = key;
         visualSettings.lyricTheme = key;
+        visualSettings.themeLinkVersion = 1;
         refreshVisualSettings();
         showPluginToast(`\u6b4c\u8bcd\u9875\u5c01\u9762\u5df2\u8bbe\u4e3a${key === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50'}`, true);
       });

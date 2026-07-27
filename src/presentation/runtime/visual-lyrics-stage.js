@@ -210,7 +210,18 @@
       return;
     }
     const currentCover = visibleCoverElement(host) || visualStageCoverElement;
-    if (!hasRenderableVisualLyrics(host)) {
+    const lyricWindow = host ? visualLyricWindow(host) : undefined;
+    const hasLyrics = Boolean(lyricWindow?.activeText) && Boolean(lyricWindow?.entries?.length);
+    debugLogThrottled('visual-lyrics-eligibility', {
+      host: host ? describeElement(host) : null,
+      visualMode,
+      lyricTheme: visualSettings.lyricTheme,
+      coverTheme: visualSettings.coverTheme,
+      hasLyrics,
+      activeText: lyricWindow?.activeText || '',
+      lineCount: lyricWindow?.entries?.length || 0,
+    }, 1200, 'visual-lyrics-eligibility');
+    if (!hasLyrics) {
       setVisualNoLyricsState(true, host, currentCover);
       stopVisualLyricsStage();
       host.classList.remove('soda-plugin-native-lyrics-stage-hidden');
