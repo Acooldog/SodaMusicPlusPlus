@@ -23,8 +23,9 @@
 
   function toggleVisualFullscreen() {
     const host = visibleLyricsHost();
-    if (visualMode !== visualModeKey || !host) {
+    if (!state.fullscreenBeta || visualMode !== visualModeKey || !host) {
       debugLog('visual-fullscreen-blocked', {
+        enabled: state.fullscreenBeta,
         mode: visualMode,
         expectedMode: visualModeKey,
         host: host ? describeElement(host) : null,

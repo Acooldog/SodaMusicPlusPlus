@@ -23,7 +23,7 @@
 
   function syncVisualFullscreenButton() {
     if (!visualFullscreenButton) return;
-    const visible = Boolean(visibleLyricsHost()) && visualMode === visualModeKey;
+    const visible = state.fullscreenBeta && Boolean(visibleLyricsHost()) && visualMode === visualModeKey;
     visualFullscreenButton.hidden = !visible;
     const fullscreen = visualFullscreenTarget || visualFullscreenProgress > 0.5;
     const icon = visualFullscreenButton.querySelector('img');

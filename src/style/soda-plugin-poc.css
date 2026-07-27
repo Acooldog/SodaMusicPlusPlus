@@ -166,7 +166,7 @@
 }
 
 .soda-plugin-settings-card .soda-plugin-row:hover {
-  background: transparent !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }
 
 .soda-plugin-batch-checkbox {

@@ -14,7 +14,7 @@
   const downloadListIconUrl = 'app://resources/soda-plugin-list.png';
   const localBridgeUrl = 'http://127.0.0.1:18765';
   const downloadEventsUrl = `${localBridgeUrl}/events`;
-  const localBridgeLauncherUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
+  const localBridgeLauncherFallbackUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
   const nativeMenuScope = 'data-v-6f2a15b2';
   const storageKey = 'soda-plugin-download-settings-v2';
   const downloadsStorageKey = 'soda-plugin-downloads-v1';

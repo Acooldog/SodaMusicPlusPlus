@@ -42,7 +42,7 @@
 
   function syncVisualDrawer() {
     const host = visibleLyricsHost();
-    const visible = Boolean(host);
+    const visible = state.fullscreenBeta && Boolean(host);
     if (visualFullscreenButton) {
       visualFullscreenButton.hidden = !visible || visualMode !== visualModeKey;
       visualFullscreenButton.style.top = '48px';

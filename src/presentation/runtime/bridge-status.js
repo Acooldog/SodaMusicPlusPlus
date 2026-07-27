@@ -18,6 +18,21 @@
     }
   }
 
+  function resolveLocalBridgeLauncherUrl() {
+    const runtime = getNodeRuntime();
+    const candidates = [];
+    const pluginRoot = runtime?.process?.env?.QISHUI_PLUGIN_ROOT;
+    if (pluginRoot) candidates.push(runtime.path.join(pluginRoot, 'qishui-start-bridge.vbs'));
+    if (runtime?.process?.execPath) {
+      const executableDir = runtime.path.dirname(runtime.process.execPath);
+      candidates.push(runtime.path.join(executableDir, 'qishui-start-bridge.vbs'));
+      candidates.push(runtime.path.join(executableDir, '..', 'QiShuiMusicPlugins', 'qishui-start-bridge.vbs'));
+    }
+    const resolved = candidates.find(candidate => runtime?.fs?.existsSync(candidate));
+    if (resolved) return `file:///${resolved.replace(/\\/g, '/')}`;
+    return localBridgeLauncherFallbackUrl;
+  }
+
   function bridgeStatusLabel() {
     if (bridgeStatus === 'running') return '\u5df2\u5f00\u542f';
     if (bridgeStatus === 'checking') return '\u68c0\u6d4b\u4e2d';
@@ -106,8 +121,9 @@
       showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u5df2\u5728\u8fd0\u884c', true);
       return;
     }
-    debugLog('bridge-start-request', { launcher: localBridgeLauncherUrl });
-    if (!openExternalUrl(localBridgeLauncherUrl)) {
+    const launcher = resolveLocalBridgeLauncherUrl();
+    debugLog('bridge-start-request', { launcher });
+    if (!openExternalUrl(launcher)) {
       showPluginToast('\u65e0\u6cd5\u6253\u5f00\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u542f\u52a8\u811a\u672c');
       return;
     }
