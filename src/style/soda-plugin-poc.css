@@ -169,6 +169,36 @@
   background: transparent !important;
 }
 
+.soda-plugin-batch-checkbox {
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 0;
+  accent-color: #ff2b55;
+  cursor: pointer;
+}
+
+.soda-plugin-batch-download-button {
+  min-height: 32px;
+  margin-right: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.12);
+  font: inherit;
+  cursor: pointer;
+}
+
+.soda-plugin-batch-download-button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.soda-plugin-batch-download-button:disabled {
+  color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  cursor: default;
+}
+
 .soda-plugin-chevron[data-v-fd51c153] {
   display: flex;
   align-items: center;

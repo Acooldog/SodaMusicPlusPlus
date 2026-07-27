@@ -4,11 +4,11 @@ import { createDownloadScheduler } from './download-scheduler.js';
 export function createDownloadApplicationService(deps) {
   const scheduler = createDownloadScheduler({
     concurrency: deps.state.concurrency,
-    run: task => run(task.playable, task.row),
+    run: task => run(task.playable, task.row, task.qualityOverride),
     onChange: snapshot => { deps.state.downloading = snapshot.active > 0; },
   });
 
-  async function run(playable, row) {
+  async function run(playable, row, qualityOverride) {
   return {
     async execute() {
       if (!playable) return;
@@ -24,7 +24,7 @@ export function createDownloadApplicationService(deps) {
       const availableQualities = Array.isArray(playable.bit_rates)
         ? deps.qualityOptions(playable).map(option => option.key)
         : [];
-      const requestedQuality = deps.normalizeQuality(deps.state.quality);
+      const requestedQuality = deps.normalizeQuality(qualityOverride || deps.state.quality);
       const selectedQuality = availableQualities.length && !availableQualities.includes(requestedQuality)
         ? deps.bestAvailableQuality(availableQualities)
         : requestedQuality;
@@ -110,9 +110,9 @@ export function createDownloadApplicationService(deps) {
   }
 
   return {
-    start(playable, row) {
+    start(playable, row, options = {}) {
       if (!playable) return Promise.resolve();
-      return scheduler.enqueue({ playable, row });
+      return scheduler.enqueue({ playable, row, qualityOverride: options.qualityOverride });
     },
     setConcurrency(value) {
       const limit = Math.max(1, Math.min(8, Number(value) || 3));

@@ -129,8 +129,8 @@
     return downloadController;
   }
 
-  async function startDownload(playable, row) {
-    return getDownloadApplication().start(playable, row);
+  async function startDownload(playable, row, options) {
+    return getDownloadApplication().start(playable, row, options);
   }
 
   function bindSettingsRows(section) {
