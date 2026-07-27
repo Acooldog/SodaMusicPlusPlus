@@ -112,10 +112,19 @@
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
     resizeVisualStage();
-    const source = (lastPlayable ? coverUrl(lastPlayable, 640) : '')
-      || coverElement.currentSrc
-      || coverElement.src
-      || '';
+    const domSource = coverElement.currentSrc || coverElement.src || '';
+    const playableSource = lastPlayable ? coverUrl(lastPlayable, 640) : '';
+    const source = domSource || playableSource;
+    const domImageReady = coverElement.tagName === 'IMG'
+      && coverElement.complete
+      && Boolean(coverElement.naturalWidth || coverElement.width);
+    debugLogThrottled('visual-cover-source-resolve', {
+      source,
+      domSource,
+      playableSource,
+      domImageReady,
+      image: describeElement(coverElement),
+    }, 1800, 'visual-cover-source-resolve');
     if (source) {
       const sourceChanged = source !== visualStageImageSource;
       if (sourceChanged) {
@@ -124,12 +133,6 @@
         visualStageImageSource = source;
         visualStage.style.setProperty('--soda-plugin-cover-image', `url(${source})`);
       }
-      const domSource = coverElement.currentSrc || coverElement.src || '';
-      const canReuseDomImage = source === domSource;
-      const domImageReady = canReuseDomImage
-        && coverElement.tagName === 'IMG'
-        && coverElement.complete
-        && Boolean(coverElement.naturalWidth || coverElement.width);
       if (domImageReady) {
         if (visualStageImage !== coverElement || sourceChanged) {
           visualStageImage = coverElement;
@@ -145,14 +148,10 @@
         };
         image.onerror = () => {
           if (visualStageImageSource !== source) return;
-          const fallbackReady = source === domSource
-            && coverElement.tagName === 'IMG'
-            && coverElement.complete
-            && Boolean(coverElement.naturalWidth || coverElement.width);
-          if (fallbackReady) {
+          if (domImageReady) {
             visualStageImage = coverElement;
             buildCoverParticles(coverElement);
-            debugLog('visual-cover-dom-fallback', { source });
+            debugLog('visual-cover-dom-fallback', { source, domSource });
             return;
           }
           visualStageImage = undefined;
