@@ -130,7 +130,27 @@
     });
   }
 
+  function isSodaListeningMode() {
+    const activeSelectors = [
+      '.nav-item.active', '.nav-item.is-active', '.nav-item.selected', '.nav-item.current',
+      '[role="tab"][aria-selected="true"]', '[aria-current="page"]',
+      'a.active', 'button.active', '[class*="nav"][class*="active"]',
+      '[class*="menu"][class*="active"]', '[class*="item"][class*="selected"]',
+    ];
+    const exactText = node => String(node?.textContent || '').replace(/\s+/g, '').trim() === '\u542c\u6b4c\u6a21\u5f0f';
+    if ([...document.querySelectorAll(activeSelectors.join(', '))].some(exactText)) return true;
+    return [...document.querySelectorAll('a, button, [role="tab"], [class*="nav"], [class*="menu"], [class*="item"]')]
+      .some(node => exactText(node) && /(active|selected|current)/i.test(String(node.className || '')));
+  }
+
   function visibleLyricsHost() {
+    if (isSodaListeningMode()) {
+      debugLogThrottled('visual-lyrics-host-blocked', {
+        reason: '\u542c\u6b4c\u6a21\u5f0f',
+        bodyClass: document.body?.className || '',
+      }, 1200, 'visual-lyrics-host-blocked');
+      return undefined;
+    }
     const selector = [
       '.lyric',
       '.lyrics',
@@ -140,8 +160,6 @@
       '[class*="lyric"]',
       '[class*="Lyrics"]',
       '[class*="lyrics"]',
-      '.scene-mode',
-      '[class*="scene-mode"]',
       '[data-testid*="lyric"]',
       '[data-testid*="lyrics"]',
       '[data-soda-lyrics]',

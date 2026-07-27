@@ -15,6 +15,7 @@ export function createDownloadController(deps) {
   }
 
   function update(jobId, patch) {
+    if (ignoredJobs.has(jobId)) return undefined;
     const record = findRecord(jobId);
     if (!record) return undefined;
     Object.assign(record, patch, { updatedAt: Date.now() });
@@ -64,6 +65,13 @@ export function createDownloadController(deps) {
     ignoreJob: jobId => ignoredJobs.add(jobId),
     retryRecord: deps.retryRecord,
     retryWaiting: () => getDownloads().filter(item => item.status === 'waiting').forEach(item => deps.retryRecord?.(item)),
+    pauseDownloads: deps.pauseDownloads,
+    resumeDownloads: deps.resumeDownloads,
+    isDownloadPaused: deps.isDownloadPaused,
+    cancelQueuedDownloads: deps.cancelQueuedDownloads,
+    showDownloadToast: deps.showPluginToast,
+    moveWaitingToQueue,
+    endAllDownloads,
   }, getDownloads);
   const sidebarView = createDownloadSidebarView(deps, openPage, closePage);
   const eventStream = createDownloadEventStream({
@@ -91,6 +99,30 @@ export function createDownloadController(deps) {
     deps.onPageClose?.();
   }
 
+  function moveWaitingToQueue() {
+    const waiting = getDownloads().filter(record => record.status === 'downloading' && /\u7f13\u5b58/.test(record.phase || ''));
+    waiting.forEach(record => {
+      ignoredJobs.add(record.jobId);
+      Object.assign(record, { status: 'waiting', progress: 0, phase: '\u7b49\u5f85\u7f13\u5b58', updatedAt: Date.now() });
+    });
+    if (waiting.length) {
+      deps.persistDownloads();
+      listView.render();
+      deps.showPluginToast(`\u5df2\u8f6c\u5165${waiting.length}\u9996\u7b49\u5f85\u7f13\u5b58\u961f\u5217`, true);
+    }
+  }
+
+  function endAllDownloads() {
+    deps.cancelQueuedDownloads?.();
+    getDownloads().filter(record => record.status === 'downloading').forEach(record => {
+      ignoredJobs.add(record.jobId);
+      Object.assign(record, { status: 'failed', progress: 0, phase: '\u5df2\u7ed3\u675f\u4e0b\u8f7d', error: '\u7528\u6237\u7ed3\u675f', updatedAt: Date.now() });
+    });
+    deps.persistDownloads();
+    listView.render();
+    deps.showPluginToast('\u5df2\u7ed3\u675f\u6240\u6709\u4e0b\u8f7d', true);
+  }
+
   function mount() {
     sidebarView.mount();
     eventStream.connect();
@@ -102,5 +134,7 @@ export function createDownloadController(deps) {
     closePage,
     render: listView.render,
     update,
+    moveWaitingToQueue,
+    endAllDownloads,
   };
 }

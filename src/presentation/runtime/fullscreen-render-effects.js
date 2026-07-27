@@ -121,11 +121,18 @@
     context.globalCompositeOperation = 'source-over';
     const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
     const activeLyric = findActiveVisualLyric(host);
-    const text = activeLyric?.textContent?.trim() || lastPlayable?.title || 'Mineradio';
+    const text = isRenderableVisualLyricText(activeLyric?.textContent)
+      ? activeLyric.textContent.trim() : '';
     if (text !== visualFullscreenLyricText) {
       visualFullscreenLyricText = text;
       visualFullscreenLyricStartedAt = now;
     }
+    if (!text) {
+      visualFullscreenMineradioStage?.classList.add('is-hidden');
+      visualFullscreenLyricRect = undefined;
+      return;
+    }
+    visualFullscreenMineradioStage?.classList.remove('is-hidden');
     let fontSize = Math.min(58, Math.max(32, visualFullscreenDefaults.lyricSize));
     context.font = `900 ${fontSize}px ${visualFullscreenDefaults.lyricFont}`;
     const maxTextWidth = Math.min(layout.lyricWidth * 0.92, width * 0.78);

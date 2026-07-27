@@ -154,6 +154,10 @@
   let visualLyricsStageText = '';
   let visualLyricsStageStartedAt = 0;
   let visualLyricsStageFrame;
+  let visualNoLyricsActive = false;
+  let visualNoLyricsCandidateSince;
+  let visualNoLyricsHost;
+  let visualNoLyricsDetails = [];
   const visualFullscreenMineradioLive = {
     lift: 0,
     scale: 1,

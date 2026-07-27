@@ -116,6 +116,27 @@ body.soda-plugin-download-page-open .soda-plugin-visual-selection-box {
   cursor: pointer;
 }
 
+.soda-plugin-download-controls {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.soda-plugin-download-control {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.1);
+  font: inherit;
+  cursor: pointer;
+}
+
+.soda-plugin-download-control:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
 .soda-plugin-download-retry-all:hover {
   background: rgba(255, 255, 255, 0.16);
 }

@@ -18,6 +18,7 @@ const styleParts = [
   'visual-settings.css',
   'audio-dialog.css',
   'visual-stage.css',
+  'visual-stage-overlays.css',
   'feedback.css',
 ];
 const styleSource = (await Promise.all(styleParts.map(file => readFile(

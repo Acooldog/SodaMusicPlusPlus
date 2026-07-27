@@ -98,6 +98,38 @@
     });
   }
 
+  function chooseFileFromRenderer(accept = '') {
+    return new Promise(resolve => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = accept;
+      input.style.position = 'fixed';
+      input.style.left = '-10000px';
+      input.style.width = '1px';
+      input.style.height = '1px';
+      input.style.opacity = '0';
+      let settled = false;
+      const finish = result => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('focus', onFocus, true);
+        input.remove();
+        resolve(result);
+      };
+      const onFocus = () => window.setTimeout(() => {
+        const selected = input.files?.[0];
+        finish(selected?.path ? { canceled: false, path: selected.path, name: selected.name } : { canceled: true });
+      }, 250);
+      input.addEventListener('change', () => {
+        const selected = input.files?.[0];
+        finish(selected?.path ? { canceled: false, path: selected.path, name: selected.name } : { canceled: true });
+      }, { once: true });
+      window.addEventListener('focus', onFocus, true);
+      document.body.appendChild(input);
+      input.click();
+    });
+  }
+
   function showNativeToast(message, success) {
     const transport = window.transportPort;
     if (!transport || typeof transport.sendTransport !== 'function') return false;

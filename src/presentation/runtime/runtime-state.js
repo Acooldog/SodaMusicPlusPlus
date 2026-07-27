@@ -66,6 +66,8 @@
       coverY: 0,
       lyricsX: 0,
       lyricsY: 0,
+      lyricsWidth: 0,
+      lyricsHeight: 0,
       lyricFont: 'MiSans, -apple-system, BlinkMacSystemFont, sans-serif',
       lyricColor: '#ffffff',
       lyricSize: 30,
@@ -84,6 +86,8 @@
         coverY: Number.isFinite(Number(stored.coverY)) ? Math.max(-50, Math.min(50, Number(stored.coverY))) : defaults.coverY,
         lyricsX: Number.isFinite(Number(stored.lyricsX)) ? Math.max(-480, Math.min(480, Number(stored.lyricsX))) : defaults.lyricsX,
         lyricsY: Number.isFinite(Number(stored.lyricsY)) ? Math.max(-360, Math.min(360, Number(stored.lyricsY))) : defaults.lyricsY,
+        lyricsWidth: Number.isFinite(Number(stored.lyricsWidth)) ? Math.max(240, Math.min(1800, Number(stored.lyricsWidth))) : defaults.lyricsWidth,
+        lyricsHeight: Number.isFinite(Number(stored.lyricsHeight)) ? Math.max(120, Math.min(1200, Number(stored.lyricsHeight))) : defaults.lyricsHeight,
         lyricFont: typeof stored.lyricFont === 'string' && stored.lyricFont ? stored.lyricFont : defaults.lyricFont,
         lyricColor: /^#[0-9a-f]{6}$/i.test(stored.lyricColor || '') ? stored.lyricColor : defaults.lyricColor,
         lyricSize: Number.isFinite(Number(stored.lyricSize)) ? Math.max(16, Math.min(96, Number(stored.lyricSize))) : defaults.lyricSize,
@@ -93,8 +97,8 @@
         rhythmEffect: visualRhythmEffects.some(effect => effect.key === stored.rhythmEffect)
           ? stored.rhythmEffect
           : defaults.rhythmEffect,
-        lyricTheme: stored.lyricTheme === 'native' ? 'native' : 'particle',
-        coverTheme: stored.coverTheme === 'native' ? 'native' : 'particle',
+        lyricTheme: stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle',
+        coverTheme: stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle',
         backgroundPath: typeof stored.backgroundPath === 'string' && stored.backgroundPath.trim()
           ? stored.backgroundPath.trim()
           : defaults.backgroundPath,

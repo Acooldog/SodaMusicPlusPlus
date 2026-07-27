@@ -2,6 +2,13 @@
     if (!visualSelectionDrag) return;
     const deltaX = event.clientX - visualSelectionDrag.startX;
     const deltaY = event.clientY - visualSelectionDrag.startY;
+    if (visualSelectionDrag.mode === 'resize' && visualSelectedKind === 'lyrics-stage') {
+      visualSettings.lyricsWidth = Math.max(240, Math.min(1800, Math.round(visualSelectionDrag.width + deltaX)));
+      visualSettings.lyricsHeight = Math.max(120, Math.min(1200, Math.round(visualSelectionDrag.height + deltaY)));
+      saveVisualSettings();
+      updateVisualSelectionBox();
+      return;
+    }
     if (visualSelectedKind === 'cover') {
       visualSelectionCoverOffset = {
         x: visualSelectionDrag.coverX + deltaX,

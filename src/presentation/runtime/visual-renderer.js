@@ -13,6 +13,7 @@
     context.clearRect(0, 0, rect.width, rect.height);
     const audioState = readVisualAudioState(now);
     syncVisualLyricsStage(now, audioState);
+    updateVisualNoLyricsRhythm(audioState, now);
     const rhythmFrame = createVisualRhythmFrame(audioState);
     for (const particle of visualStageParticles) {
       const localPulse = audioState.playing
@@ -99,7 +100,8 @@
       resizeVisualStage();
     }
     syncNativeCoverFullscreenVisibility(
-      visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost(),
+      !isSodaListeningMode() && visualStageHostElement?.isConnected
+        ? visualStageHostElement : visibleLyricsHost(),
       false,
     );
     syncVisualStageShape(coverElement, coverContainer);

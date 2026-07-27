@@ -28,6 +28,14 @@ export function createDownloadApplicationService(deps) {
       const qualityCandidates = (deps.qualityFallbackChain
         ? deps.qualityFallbackChain(availableQualities, requestedQuality, deps.state.fallbackStrategy)
         : [requestedQuality]).filter(Boolean);
+      deps.log('quality-plan', {
+        jobId,
+        title,
+        requested: requestedQuality,
+        available: availableQualities,
+        candidates: qualityCandidates,
+        strategy: deps.state.fallbackStrategy,
+      });
       const selectedQuality = qualityCandidates[0] || requestedQuality;
       if (selectedQuality !== requestedQuality) {
         deps.log('download-quality-unavailable', {
@@ -53,7 +61,7 @@ export function createDownloadApplicationService(deps) {
       deps.setRecords([record, ...deps.records()].slice(0, 100));
       deps.render();
       deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
-      const lyricsText = deps.getLyrics?.(playable) || '';
+      let lyricsText = '';
       const coverData = await deps.getCoverData?.(playable) || '';
       let attemptedQuality = selectedQuality;
       let finalError;
@@ -72,6 +80,15 @@ export function createDownloadApplicationService(deps) {
             available: availableQualities,
           });
           await deps.cache.prepare(playable, row, attemptedQuality);
+          if (!lyricsText) {
+            lyricsText = deps.getLyrics?.(playable) || '';
+            deps.log(lyricsText ? 'lyrics-source' : 'lyrics-missing', {
+              jobId,
+              enabled: deps.state.lyricsDownload,
+              length: lyricsText.length,
+              quality: attemptedQuality,
+            });
+          }
           deps.log('restore-start', {
             jobId,
             trackId: playable.id || playable.track?.id || '',
@@ -162,6 +179,10 @@ export function createDownloadApplicationService(deps) {
       deps.state.concurrency = limit;
       scheduler.setConcurrency(limit);
     },
+    pause() { scheduler.pause(); },
+    resume() { scheduler.resume(); },
+    cancelQueued() { scheduler.cancelQueued(); },
+    isPaused() { return scheduler.snapshot().paused; },
     snapshot: () => scheduler.snapshot(),
   };
 }

@@ -1,0 +1,136 @@
+  async function prepareNativeCache(playable, row, quality) {
+    debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality });
+    const playButton = row?.querySelector('.index .play-button, .play-button');
+    const expectedTitle = cleanSongText(playable.name);
+    const currentBefore = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
+    const currentTitle = String(currentBefore?.name || '').trim().replace(/\s+/g, ' ');
+    if (playButton && currentTitle !== expectedTitle) {
+      debugLog('native-play-click', { button: describeElement(playButton) });
+      playButton.click();
+    } else if (!playButton && row) {
+      debugLog('native-play-button-missing', { row: describeElement(row) });
+      row.click();
+    }
+    let playerConfirmed = currentTitle === expectedTitle && Boolean(expectedTitle);
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      await delay(500);
+      const current = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
+      const currentTitle = String(current?.name || '').trim().replace(/\s+/g, ' ');
+      if (expectedTitle && currentTitle === expectedTitle) {
+        playerConfirmed = true;
+        debugLog('native-player-confirmed', { attempt: attempt + 1, current: summarizePlayable(current) });
+        break;
+      }
+    }
+    if (!playerConfirmed) {
+      debugLog('native-player-timeout', {
+        expected: summarizePlayable(playable),
+        current: summarizePlayable(playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'))),
+      });
+    }
+    requestNativeQuality(quality);
+    await delay(500);
+    requestNativeCacheResume(playable);
+    await delay(2500);
+    requestNativeCacheResume(playable);
+    debugLog('native-cache-quality-result', { trackId: playable.id, quality, selected: true, mode: 'native-player-set-quality' });
+    await delay(1500);
+  }
+
+  async function getCoverData(playable) {
+    const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
+    const image = player?.querySelector('img[src], img[currentSrc]')
+      || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]');
+    const source = coverUrl(playable, 1024) || image?.currentSrc || image?.src || '';
+    if (!source || source.startsWith('data:image/')) return source;
+    try {
+      const response = await fetch(source);
+      if (!response.ok) return '';
+      const buffer = new Uint8Array(await response.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < buffer.length; offset += 8192) {
+        binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
+      }
+      return `data:${response.headers.get('content-type') || 'image/jpeg'};base64,${btoa(binary)}`;
+    } catch (error) {
+      debugLog('cover-read-error', { message: error?.message || String(error) });
+      return '';
+    }
+  }
+
+  function lyricsTextFromValue(value, seen = new Set(), depth = 0) {
+    if (depth > 4 || value === undefined || value === null) return '';
+    if (typeof value === 'string') return value.trim();
+    if (typeof value !== 'object' || seen.has(value)) return '';
+    seen.add(value);
+    if (Array.isArray(value)) return value.map(item => lyricsTextFromValue(item, seen, depth + 1)).filter(Boolean).join('\n');
+    for (const key of Object.keys(value).filter(key => /lyric|lrc/i.test(key))) {
+      const text = lyricsTextFromValue(value[key], seen, depth + 1);
+      if (text) return text;
+    }
+    return '';
+  }
+
+  function currentLyricsText(playable) {
+    const direct = lyricsTextFromValue(playable);
+    if (direct) return direct.slice(0, 1024 * 1024);
+    const hosts = [visibleLyricsHost(), ...document.querySelectorAll('[class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]')]
+      .filter(host => host && !host.closest('.bottom-player, .soda-plugin-lyrics-stage-surface, .soda-plugin-mineradio-fullscreen-surface'));
+    const dom = [...new Set(hosts.flatMap(host => [...host.querySelectorAll('[class*="lyric"], [class*="lyrics"] [class*="line"], [data-testid*="lyric"], .line')])
+      .map(node => cleanSongText(node.textContent)).filter(Boolean))].join('\n');
+    if (dom) return dom.slice(0, 1024 * 1024);
+    const nodes = [lastRow, lastMoreButton, document.querySelector('.bottom-player, [class*="bottom-player"]')].filter(Boolean);
+    for (const node of nodes) {
+      try {
+        for (const instance of findInstance(node)) {
+          for (const source of [instance?.props, instance?.setupState, instance?.ctx]) {
+            const text = lyricsTextFromValue(source);
+            if (text) return text.slice(0, 1024 * 1024);
+          }
+        }
+      } catch (error) {
+        debugLog('lyrics-component-read-error', { message: error?.message || String(error) });
+      }
+    }
+    return '';
+  }
+
+  function chooseLyricsColor() {
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.value = /^#[0-9a-f]{6}$/i.test(visualSettings.lyricColor) ? visualSettings.lyricColor : '#ffffff';
+    picker.style.position = 'fixed';
+    picker.style.left = '-10000px';
+    picker.style.width = '1px';
+    picker.style.height = '1px';
+    picker.style.opacity = '0';
+    picker.addEventListener('change', () => {
+      visualSettings.lyricColor = picker.value;
+      saveVisualSettings();
+      updateSettingValues(document.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`));
+      applyVisualSettings(visibleLyricsHost());
+      syncVisualLyricsStage();
+      debugLog('lyrics-color-changed', { color: picker.value });
+    }, { once: true });
+    document.body.appendChild(picker);
+    picker.click();
+    window.setTimeout(() => picker.remove(), 30000);
+  }
+
+  async function chooseCustomBackground() {
+    try {
+      const result = await chooseFileFromRenderer('image/*,video/*');
+      if (result.canceled || !result.path) return;
+      visualSettings.backgroundPath = result.path;
+      saveVisualSettings();
+      const section = document.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`);
+      updateSettingValues(section);
+      if (visualDrawer?.backgroundPath) visualDrawer.backgroundPath.value = result.path;
+      syncVisualBackground();
+      debugLog('custom-background-selected', { path: result.path, name: result.name || '' });
+      showPluginToast('\u81ea\u5b9a\u4e49\u80cc\u666f\u5df2\u66f4\u65b0', true);
+    } catch (error) {
+      debugLog('custom-background-select-error', { message: error?.message || String(error) });
+      showPluginToast(`\u6253\u5f00\u81ea\u5b9a\u4e49\u80cc\u666f\u5931\u8d25\uff1a${error?.message || error}`);
+    }
+  }

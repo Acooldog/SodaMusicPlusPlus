@@ -1,77 +1,3 @@
-  async function prepareNativeCache(playable, row, quality) {
-    debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality });
-    const playButton = row?.querySelector('.index .play-button, .play-button');
-    const expectedTitle = cleanSongText(playable.name);
-    const currentBefore = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
-    const currentTitle = String(currentBefore?.name || '').trim().replace(/\s+/g, ' ');
-    if (playButton && currentTitle !== expectedTitle) {
-      debugLog('native-play-click', { button: describeElement(playButton) });
-      playButton.click();
-    } else if (!playButton && row) {
-      debugLog('native-play-button-missing', { row: describeElement(row) });
-      row.click();
-    }
-    let playerConfirmed = currentTitle === expectedTitle && Boolean(expectedTitle);
-    for (let attempt = 0; attempt < 12; attempt += 1) {
-      await delay(500);
-      const current = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
-      const currentTitle = String(current?.name || '').trim().replace(/\s+/g, ' ');
-      if (expectedTitle && currentTitle === expectedTitle) {
-        playerConfirmed = true;
-        debugLog('native-player-confirmed', { attempt: attempt + 1, current: summarizePlayable(current) });
-        break;
-      }
-    }
-    if (!playerConfirmed) {
-      debugLog('native-player-timeout', {
-        expected: summarizePlayable(playable),
-        current: summarizePlayable(playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'))),
-      });
-    }
-    requestNativeQuality(quality);
-    await delay(500);
-    requestNativeCacheResume(playable);
-    await delay(2500);
-    requestNativeCacheResume(playable);
-    debugLog('native-cache-quality-result', {
-      trackId: playable.id,
-      quality,
-      selected: true,
-      mode: 'native-player-set-quality',
-    });
-    await delay(1500);
-  }
-
-  async function getCoverData(playable) {
-    const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
-    const image = player?.querySelector('img[src], img[currentSrc]')
-      || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]');
-    const source = coverUrl(playable, 1024) || image?.currentSrc || image?.src || '';
-    if (!source || source.startsWith('data:image/')) return source;
-    try {
-      const response = await fetch(source);
-      if (!response.ok) return '';
-      const buffer = new Uint8Array(await response.arrayBuffer());
-      let binary = '';
-      for (let offset = 0; offset < buffer.length; offset += 8192) {
-        binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
-      }
-      const type = response.headers.get('content-type') || 'image/jpeg';
-      return `data:${type};base64,${btoa(binary)}`;
-    } catch (error) {
-      debugLog('cover-read-error', { message: error?.message || String(error) });
-      return '';
-    }
-  }
-
-  function currentLyricsText() {
-    const host = visibleLyricsHost();
-    if (!host) return '';
-    const nodes = [...host.querySelectorAll('[class*="lyric"], [class*="lyrics"] [class*="line"], [data-testid*="lyric"]')];
-    const lines = nodes.map(node => cleanSongText(node.textContent)).filter(Boolean);
-    return [...new Set(lines)].join('\n').slice(0, 1024 * 1024);
-  }
-
   function getDownloadApplication() {
     if (!downloadApplication) {
       downloadApplication = createDownloadApplicationService({
@@ -124,6 +50,10 @@
         openExternalUrl,
         onPageOpen: () => scheduleDownloadPageVisualSync(),
         onPageClose: () => scheduleDownloadPageVisualSync(),
+        pauseDownloads: () => getDownloadApplication().pause(),
+        resumeDownloads: () => getDownloadApplication().resume(),
+        isDownloadPaused: () => getDownloadApplication().isPaused(),
+        cancelQueuedDownloads: () => getDownloadApplication().cancelQueued(),
         retryRecord: record => startDownload({
           id: record.trackId || '',
           media_type: 'track',
@@ -255,6 +185,7 @@
         { key: 'native', label: '\u6c7d\u6c34\u539f\u751f' },
       ], visualSettings.lyricTheme, key => {
         visualSettings.lyricTheme = key;
+        visualSettings.coverTheme = key;
         refreshVisualSettings();
         showPluginToast(`\u6b4c\u8bcd\u9875\u4e3b\u9898\u5df2\u8bbe\u4e3a${key === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd'}`, true);
       });
@@ -266,17 +197,14 @@
         { key: 'native', label: '\u6c7d\u6c34\u539f\u751f' },
       ], visualSettings.coverTheme, key => {
         visualSettings.coverTheme = key;
+        visualSettings.lyricTheme = key;
         refreshVisualSettings();
         showPluginToast(`\u6b4c\u8bcd\u9875\u5c01\u9762\u5df2\u8bbe\u4e3a${key === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50'}`, true);
       });
     });
     bind('background', event => {
       event.stopPropagation();
-      const value = window.prompt('\u80cc\u666f\u89c6\u9891\u8def\u5f84', visualSettings.backgroundPath);
-      if (typeof value !== 'string' || !value.trim()) return;
-      visualSettings.backgroundPath = value.trim();
-      refreshVisualSettings();
-      showPluginToast('\u80cc\u666f\u89c6\u9891\u5df2\u66f4\u65b0', true);
+      chooseCustomBackground();
     });
     bind('backgroundBlur', event => {
       event.stopPropagation();
@@ -299,10 +227,7 @@
     });
     bind('lyricColor', event => {
       event.stopPropagation();
-      const value = window.prompt('\u6b4c\u8bcd\u989c\u8272\uff08#RRGGBB\uff09', visualSettings.lyricColor);
-      if (!/^#[0-9a-f]{6}$/i.test(value || '')) return;
-      visualSettings.lyricColor = value;
-      refreshVisualSettings();
+      chooseLyricsColor();
     });
     bind('lyricSize', event => {
       event.stopPropagation();

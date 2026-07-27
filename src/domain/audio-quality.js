@@ -37,9 +37,15 @@ export function audioQualityOptions(playable) {
 }
 
 export function availableAudioQualityKeys(playable) {
-  const raw = Array.isArray(playable?.bit_rates)
-    ? playable.bit_rates.map(item => item?.quality).filter(Boolean)
-    : [];
+  const sources = [
+    playable?.bit_rates,
+    playable?.track?.bit_rates,
+    playable?.song?.bit_rates,
+    playable?.media?.bit_rates,
+  ];
+  const raw = sources.flatMap(value => Array.isArray(value) ? value : [])
+    .map(item => item?.quality ?? item?.quality_key ?? item?.qualityKey ?? item?.value ?? item?.name)
+    .filter(Boolean);
   return [...new Set(raw.map(normalizeAudioQuality))]
     .filter(key => definitionByKey.has(key));
 }
@@ -63,7 +69,11 @@ export function qualityFallbackChain(keys = [], requested = '', strategy = 'high
   const available = [...new Set(keys.map(normalizeAudioQuality).filter(key => (
     definitionByKey.has(key) || cacheOnlyQualityKeys.includes(key)
   )))];
-  if (!available.length) return [normalizeAudioQuality(requested)].filter(Boolean);
+  if (!available.length) {
+    return strategy === 'highest'
+      ? qualityPriority.slice()
+      : [normalizeAudioQuality(requested)].filter(Boolean);
+  }
   const ordered = [
     ...qualityPriority.filter(key => available.includes(key)),
     ...cacheOnlyQualityKeys.filter(key => available.includes(key)),

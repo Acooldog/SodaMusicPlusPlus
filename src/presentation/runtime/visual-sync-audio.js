@@ -1,7 +1,10 @@
   function syncVisualStage() {
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
-    if (visualMode !== visualModeKey || visualSettings.coverTheme === 'native') {
+    if (visualMode !== visualModeKey
+      || visualSettings.coverTheme === 'native'
+      || visualSettings.lyricTheme === 'native') {
+      clearVisualNoLyricsState();
       stopVisualBackground();
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
@@ -9,6 +12,7 @@
     }
     syncVisualBackground();
     if (!host) {
+      clearVisualNoLyricsState();
       stopVisualLyricsStage();
       stopVisualStage();
       return;
@@ -44,7 +48,9 @@
     const host = visibleLyricsHost();
     const visible = state.fullscreenBeta && Boolean(host);
     if (visualFullscreenButton) {
-      visualFullscreenButton.hidden = !visible || visualMode !== visualModeKey;
+      visualFullscreenButton.hidden = !visible
+        || visualMode !== visualModeKey
+        || visualSettings.coverTheme === 'native';
       visualFullscreenButton.style.top = '48px';
       visualFullscreenButton.style.right = '20px';
     }

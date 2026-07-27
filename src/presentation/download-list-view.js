@@ -103,6 +103,28 @@ export function createDownloadListView(deps, getDownloads) {
       button.addEventListener('click', () => { tab = key; render(); });
       tabs.appendChild(button);
     }
+    const controls = deps.document.createElement('div');
+    controls.className = 'soda-plugin-download-controls';
+    const moveWaiting = deps.document.createElement('button');
+    moveWaiting.type = 'button';
+    moveWaiting.className = 'soda-plugin-download-control';
+    moveWaiting.textContent = '\u8f6c\u5165\u7b49\u5f85\u7f13\u5b58';
+    moveWaiting.addEventListener('click', () => { deps.moveWaitingToQueue?.(); render(); });
+    const pause = deps.document.createElement('button');
+    pause.type = 'button';
+    pause.className = 'soda-plugin-download-control';
+    pause.setAttribute('data-soda-plugin-download-pause', '');
+    pause.addEventListener('click', () => {
+      if (deps.isDownloadPaused?.()) deps.resumeDownloads?.();
+      else deps.pauseDownloads?.();
+      render();
+    });
+    const endAll = deps.document.createElement('button');
+    endAll.type = 'button';
+    endAll.className = 'soda-plugin-download-control';
+    endAll.textContent = '\u7ed3\u675f\u5168\u90e8\u4e0b\u8f7d';
+    endAll.addEventListener('click', () => { deps.endAllDownloads?.(); render(); });
+    controls.append(moveWaiting, pause, endAll);
     const retryAll = deps.document.createElement('button');
     retryAll.type = 'button';
     retryAll.className = 'soda-plugin-download-retry-all';
@@ -121,7 +143,7 @@ export function createDownloadListView(deps, getDownloads) {
       event.stopPropagation();
       openMenu(event.clientX, event.clientY, record);
     });
-    page.append(header, tabs, retryAll, list);
+    page.append(header, tabs, controls, retryAll, list);
     host.appendChild(page);
     return page;
   }
@@ -139,6 +161,10 @@ export function createDownloadListView(deps, getDownloads) {
         ? record.status === 'waiting' : !['completed', 'waiting'].includes(record.status));
     const retryAll = page.querySelector('.soda-plugin-download-retry-all');
     if (retryAll) retryAll.hidden = tab !== 'waiting' || !visible.length;
+    const controls = page.querySelector('.soda-plugin-download-controls');
+    if (controls) controls.hidden = tab !== 'downloading';
+    const pause = page.querySelector('[data-soda-plugin-download-pause]');
+    if (pause) pause.textContent = deps.isDownloadPaused?.() ? '\u7ee7\u7eed\u4e0b\u8f7d' : '\u6682\u505c\u4e0b\u8f7d';
     if (!visible.length) {
       const empty = deps.document.createElement('div');
       empty.className = 'soda-plugin-download-empty';

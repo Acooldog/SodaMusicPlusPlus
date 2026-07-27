@@ -127,6 +127,17 @@
       });
       slider.addEventListener('pointerdown', event => event.stopPropagation());
       visualSelectionBox.appendChild(slider);
+
+      const resizeHandle = document.createElement('div');
+      resizeHandle.className = 'soda-plugin-visual-selection-resize';
+      resizeHandle.setAttribute('data-soda-plugin-visual-resize', '');
+      resizeHandle.setAttribute('aria-label', '\u8c03\u6574\u6b4c\u8bcd\u5bb9\u5668\u5927\u5c0f');
+      resizeHandle.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        beginVisualSelectionResize(event);
+      });
+      visualSelectionBox.appendChild(resizeHandle);
     }
     document.body.appendChild(visualSelectionBox);
     updateVisualSelectionBox();
@@ -144,11 +155,27 @@
       referenceCoverY: visualSelectionReferenceCoverOffset.y,
       lyricX: visualSelectionLyricOffset.x,
       lyricY: visualSelectionLyricOffset.y,
+      mode: 'drag',
+    };
+  }
+
+  function beginVisualSelectionResize(event) {
+    if (visualSelectedKind !== 'lyrics-stage' || !visualSelectedElement) return;
+    const rect = visualSelectedElement.getBoundingClientRect();
+    visualSelectionDrag = {
+      startX: event.clientX,
+      startY: event.clientY,
+      width: Number(visualSettings.lyricsWidth) || rect.width,
+      height: Number(visualSettings.lyricsHeight) || rect.height,
+      mode: 'resize',
     };
   }
 
   function handleVisualSelectionPointerDown(event) {
-    if (visualMode !== visualModeKey) return;
+    if (visualMode !== visualModeKey || isSodaListeningMode()) {
+      clearVisualSelection();
+      return;
+    }
     if (visualSelectionBox?.contains(event.target)) {
       if (event.target?.closest?.('[data-soda-plugin-visual-size]')) return;
       beginVisualSelectionDrag(event);
@@ -179,10 +206,13 @@
       beginVisualSelectionDrag(event);
       return;
     }
-    const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
+    const host = !isSodaListeningMode() && visualStageHostElement?.isConnected
+      ? visualStageHostElement : visibleLyricsHost();
     const lyric = findActiveVisualLyric(host);
     if (lyric && selectionContainsPoint(lyric.getBoundingClientRect(), x, y)) {
       selectVisualElement(lyric, 'lyric');
       beginVisualSelectionDrag(event);
+      return;
     }
+    clearVisualSelection();
   }

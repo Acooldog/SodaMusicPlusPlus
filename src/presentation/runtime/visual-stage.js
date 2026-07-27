@@ -116,6 +116,7 @@
     visualStageMissingSince = undefined;
     visualStageHostElement = undefined;
     visualStageTransitionProbeAt = 0;
+    clearVisualNoLyricsState();
     setVisualCoverSourceHidden(false);
     restoreLegacyVisualCoverNodes();
     visualCoveredImage = undefined;
@@ -135,7 +136,8 @@
   function positionVisualStage(coverElement) {
     if (!visualStage || !coverElement) return;
     const measuredRect = coverElement.getBoundingClientRect();
-    const rect = measuredRect.width && measuredRect.height ? measuredRect : visualCoverSourceRect;
+    const measured = measuredRect.width && measuredRect.height ? measuredRect : visualCoverSourceRect;
+    const rect = visualNoLyricsTargetRect(coverElement, measured);
     if (!rect?.width || !rect?.height) return;
     visualStage.style.left = `${Math.round(rect.left)}px`;
     visualStage.style.top = `${Math.round(rect.top)}px`;

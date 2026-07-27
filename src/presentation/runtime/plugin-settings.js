@@ -69,8 +69,8 @@
     card.append(
       createRow('lyricTheme', '\u6b4c\u8bcd\u9875\u4e3b\u9898', visualSettings.lyricTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd'),
       createRow('coverTheme', '\u6b4c\u8bcd\u9875\u5c01\u9762\u4e3b\u9898', visualSettings.coverTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50'),
-      createRow('background', '\u80cc\u666f\u89c6\u9891', visualSettings.backgroundPath),
-      createRow('backgroundBlur', '\u80cc\u666f\u89c6\u9891\u6a21\u7cca\u5ea6', `${visualSettings.backgroundBlur}px`),
+      createRow('background', '\u81ea\u5b9a\u4e49\u80cc\u666f', visualSettings.backgroundPath),
+      createRow('backgroundBlur', '\u81ea\u5b9a\u4e49\u80cc\u666f\u6a21\u7cca\u5ea6', `${visualSettings.backgroundBlur}px`),
       createRow('lyricFont', '\u6b4c\u8bcd\u5b57\u4f53', visualSettings.lyricFont.split(',')[0]),
       createRow('lyricColor', '\u6b4c\u8bcd\u989c\u8272', visualSettings.lyricColor),
       createRow('lyricSize', '\u6b4c\u8bcd\u5927\u5c0f', `${visualSettings.lyricSize}px`),
