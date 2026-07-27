@@ -1,3 +1,18 @@
+  function finalizeRendererOutput(runtime, input, result) {
+    const output = result?.output;
+    if (!output || !runtime.fs.existsSync(output)) return result;
+    const extension = runtime.path.extname(output).toLowerCase() || '.m4a';
+    const base = String(input.title || 'unknown').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120);
+    let target = runtime.path.join(input.outputDir, `${base}${extension}`);
+    let suffix = 2;
+    while (target !== output && runtime.fs.existsSync(target)) {
+      target = runtime.path.join(input.outputDir, `${base} (${suffix})${extension}`);
+      suffix += 1;
+    }
+    if (target !== output) runtime.fs.renameSync(output, target);
+    return { ...result, output: target };
+  }
+
   function restoreFromRenderer(input) {
     const runtime = getNodeRuntime();
     if (!runtime) return Promise.reject(new Error('\u5f53\u524d\u5ba2\u6237\u7aef\u672a\u63d0\u4f9b\u672c\u5730\u63d2\u4ef6\u8fd0\u884c\u65f6'));
@@ -48,7 +63,7 @@
         const lines = stdout.trim().split(/\r?\n/).filter(Boolean);
         let result;
         try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
-        if (code === 0 && result?.ok !== false) resolve(result);
+        if (code === 0 && result?.ok !== false) resolve(finalizeRendererOutput(runtime, input, result));
         else reject(new Error(result?.error || stderr.trim() || `\u6062\u590d\u8fdb\u7a0b\u9000\u51fa\u7801 ${code}`));
       });
     });
@@ -123,11 +138,6 @@
       debugLog('bridge-request', { pathname, mode: 'renderer-directory-picker' });
       return chooseDirectoryFromRenderer();
     }
-    const runtimeAvailable = Boolean(getNodeRuntime());
-    if (url.hostname === 'restore' && runtimeAvailable) {
-      debugLog('bridge-request', { pathname, mode: 'renderer-node' });
-      return restoreFromRenderer(body);
-    }
     if (url.hostname === 'restore') {
       debugLog('bridge-request', { pathname, mode: 'local-loopback', url: `${localBridgeUrl}/restore` });
       return fetch(`${localBridgeUrl}/restore`, {
@@ -148,7 +158,7 @@
         throw new Error(message);
       });
     }
-    debugLog('bridge-request', { pathname, mode: 'scheme-fetch', runtimeAvailable });
+    debugLog('bridge-request', { pathname, mode: 'scheme-fetch' });
     const options = body === undefined ? {} : {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

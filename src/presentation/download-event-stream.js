@@ -8,7 +8,7 @@ export function createDownloadEventStream({ window, url, onEvent, debugLog }) {
       const nextSource = new window.EventSource(url);
       source = nextSource;
       nextSource.addEventListener('open', () => debugLog('download-events-open'));
-      for (const eventName of ['download-started', 'download-progress', 'download-completed', 'download-failed']) {
+      for (const eventName of ['download-started', 'download-progress', 'download-waiting', 'download-completed', 'download-failed']) {
         nextSource.addEventListener(eventName, event => {
           try {
             onEvent(eventName, JSON.parse(event.data || '{}'));

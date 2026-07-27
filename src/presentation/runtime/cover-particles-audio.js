@@ -107,6 +107,98 @@
     return audios.find(audio => !audio.paused && !audio.ended) || audios[0];
   }
 
+  function nativePlayerIndicatesPlaying() {
+    const now = performance.now();
+    if (now - Number(window.__sodaPluginNativePlayingAt || 0) < 180
+      && typeof window.__sodaPluginNativePlaying === 'boolean') {
+      return window.__sodaPluginNativePlaying;
+    }
+    const controls = [...document.querySelectorAll(
+      'button, [role="button"], [aria-label], [title]',
+    )].filter(node => !node.closest('.soda-plugin'));
+    const playing = controls.some(node => {
+      const style = window.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const marker = [node.getAttribute('aria-label'), node.getAttribute('title'), node.textContent]
+        .filter(Boolean).join(' ');
+      return /暂停|pause/i.test(marker);
+    });
+    window.__sodaPluginNativePlayingAt = now;
+    window.__sodaPluginNativePlaying = playing;
+    return playing;
+  }
+
+  function readSharedVisualPlayback(now) {
+    if (now - Number(window.__sodaPluginSharedPlaybackReadAt || 0) < 180) {
+      return window.__sodaPluginSharedPlayback;
+    }
+    window.__sodaPluginSharedPlaybackReadAt = now;
+    try {
+      const snapshot = JSON.parse(localStorage.getItem(visualPlaybackStorageKey) || 'null');
+      if (!snapshot || !Number.isFinite(Number(snapshot.updatedAt))) {
+        window.__sodaPluginSharedPlayback = undefined;
+        return undefined;
+      }
+      if (now - Number(snapshot.updatedAt) > 3500) {
+        window.__sodaPluginSharedPlayback = undefined;
+        return undefined;
+      }
+      const elapsed = snapshot.playing ? Math.max(0, now - Number(snapshot.updatedAt)) / 1000 : 0;
+      const result = {
+        playing: snapshot.playing === true,
+        currentTime: Math.max(0, Number(snapshot.currentTime) || 0) + elapsed,
+        source: String(snapshot.source || 'shared-storage'),
+      };
+      window.__sodaPluginSharedPlayback = result;
+      return result;
+    } catch (_) {
+      window.__sodaPluginSharedPlayback = undefined;
+      return undefined;
+    }
+  }
+
+  function syncSharedVisualPlayback(now, audio, playing, playbackTime) {
+    if (!audio && !nativePlayerIndicatesPlaying()) return;
+    if (now - Number(window.__sodaPluginPlaybackSnapshotAt || 0) < 250) return;
+    const snapshot = {
+      playing: Boolean(playing),
+      currentTime: Math.max(0, Number(playbackTime) || 0),
+      updatedAt: now,
+      source: audio ? 'audio-element' : 'native-player-control',
+    };
+    try {
+      localStorage.setItem(visualPlaybackStorageKey, JSON.stringify(snapshot));
+      window.__sodaPluginPlaybackSnapshotAt = now;
+    } catch (_) {}
+  }
+
+  function logVisualAudioDiagnostics(now, audio, playing, playbackTime, shared) {
+    const audios = [...document.querySelectorAll('audio')];
+    const selected = audio ? {
+      paused: audio.paused,
+      ended: audio.ended,
+      readyState: audio.readyState,
+      currentTime: Number(audio.currentTime) || 0,
+      duration: Number.isFinite(audio.duration) ? audio.duration : null,
+      source: audio.currentSrc || audio.src || '',
+    } : null;
+    const key = `${audios.length}:${playing}:${selected?.readyState || 0}:${shared?.source || 'none'}`;
+    if (key === window.__sodaPluginVisualAudioDiagnosticKey
+      && now - Number(window.__sodaPluginVisualAudioDiagnosticAt || 0) < 2000) return;
+    window.__sodaPluginVisualAudioDiagnosticAt = now;
+    window.__sodaPluginVisualAudioDiagnosticKey = key;
+    debugLog('visual-audio-state', {
+      audioCount: audios.length,
+      playing,
+      nativePlaying: nativePlayerIndicatesPlaying(),
+      sharedPlayback: shared || null,
+      playbackTime: Number(playbackTime.toFixed(2)),
+      selected,
+      visibility: document.visibilityState,
+      mode: visualMode,
+    });
+  }
+
   function applyAudioSettingsToGraph() {
     if (!visualAudioContext) return;
     const setParam = (node, name, value) => {

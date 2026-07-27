@@ -1,4 +1,4 @@
-  const version = '12';
+  const version = '1.0.0.0';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -9,27 +9,25 @@
   const cardScope = 'data-v-3210cc0c';
   const pluginTitle = '\u63d2\u4ef6';
   const repositoryUrl = 'https://github.com/Acooldog/QiShuiMusicPlugins';
+  const sponsorUrl = 'https://www.ifdian.net/a/Acooldog?utm_source=copylink&utm_medium=link';
   const downloadIconUrl = 'app://resources/soda-plugin-download.png';
   const downloadListIconUrl = 'app://resources/soda-plugin-list.png';
   const localBridgeUrl = 'http://127.0.0.1:18765';
   const downloadEventsUrl = `${localBridgeUrl}/events`;
-  const localBridgeLauncherUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
+  const localBridgeLauncherFallbackUrl = 'file:///D:/A_python/QISHUI/qishui-start-bridge.vbs';
   const nativeMenuScope = 'data-v-6f2a15b2';
   const storageKey = 'soda-plugin-download-settings-v2';
   const downloadsStorageKey = 'soda-plugin-downloads-v1';
   const sidebarSectionMarker = 'data-soda-plugin-download-section';
   const sidebarItemMarker = 'data-soda-plugin-download-item';
   const downloadPageMarker = 'data-soda-plugin-download-page';
-  const qualityOrder = ['medium', 'higher', 'highest', 'lossless', 'spatial', 'adapt', 'adapt_lower', 'adapt_lowest'];
-  const qualityLabels = {
-    medium: '\u6807\u51c6\u97f3\u8d28',
-    higher: '\u9ad8\u97f3\u8d28',
-    highest: '\u6781\u9ad8\u97f3\u8d28',
-    lossless: '\u65e0\u635f\u97f3\u8d28',
-    spatial: '\u7a7a\u95f4\u97f3\u9891',
-    adapt: '\u81ea\u9002\u5e94',
-    adapt_lower: '\u81ea\u9002\u5e94\uff08\u4f4e\uff09',
-    adapt_lowest: '\u81ea\u9002\u5e94\uff08\u6700\u4f4e\uff09',
+  const qualityOrder = audioQualityOrder();
+  const qualityLabels = audioQualityLabelMap();
+  const audioFormatDefaults = {
+    outputFormat: 'source',
+    concurrency: 3,
+    batchMode: 'highest',
+    fallbackStrategy: 'highest',
   };
   const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
   const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
@@ -83,6 +81,12 @@
   const settingsStore = createSettingsStore(window.localStorage, storageKey, {
     enabled: false,
     devTools: false,
+    lyricsDownload: false,
+    fullscreenBeta: false,
+    outputFormat: audioFormatDefaults.outputFormat,
+    concurrency: audioFormatDefaults.concurrency,
+    batchMode: audioFormatDefaults.batchMode,
+    fallbackStrategy: audioFormatDefaults.fallbackStrategy,
     quality: 'highest',
     directory: 'C:/QiShuiDownload',
   }, qualityLabels);
@@ -130,7 +134,6 @@
   let visualParticleDensityFullscreen = false;
   let visualFullscreenCanvas;
   let visualFullscreenSurface;
-  let visualFullscreenParticles = [];
   let visualFullscreenCanvasWidth = 0;
   let visualFullscreenCanvasHeight = 0;
   let visualFullscreenCanvasRatio = 0;
@@ -143,6 +146,14 @@
   let visualFullscreenMineradioWrap;
   let visualFullscreenMineradioLine;
   let visualFullscreenMineradioLineText = '';
+  let visualLyricsStageSurface;
+  let visualLyricsStageViewport;
+  let visualLyricsStageHost;
+  let visualLyricsStageLines = [];
+  let visualLyricsStageExitLine;
+  let visualLyricsStageText = '';
+  let visualLyricsStageStartedAt = 0;
+  let visualLyricsStageFrame;
   const visualFullscreenMineradioLive = {
     lift: 0,
     scale: 1,

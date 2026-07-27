@@ -26,7 +26,10 @@ const styleSource = (await Promise.all(styleParts.map(file => readFile(
 )))).join('\n');
 const virtualEntry = path.join(buildDir, '.plugin-entry.js');
 const sourceImports = [
+  "import { audioQualityLabelMap, audioQualityOptions, audioQualityOrder, bestAvailableAudioQuality, fallbackAudioQuality, normalizeAudioQuality } from '../src/domain/audio-quality.js';",
+  "import { audioFormatLabel, audioFormatOptions, normalizeAudioFormat } from '../src/domain/audio-format.js';",
   "import { createDownloadApplicationService } from '../src/application/download-service.js';",
+  "import { createDownloadScheduler } from '../src/application/download-scheduler.js';",
   "import { createSettingsStore } from '../src/infrastructure/settings-store.js';",
   "import { createDownloadRepository } from '../src/infrastructure/download-repository.js';",
   "import { createBridgeClient, createNativeCacheGateway } from '../src/infrastructure/bridge-client.js';",

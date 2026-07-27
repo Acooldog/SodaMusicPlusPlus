@@ -33,6 +33,11 @@
   }
 }
 
+@keyframes soda-plugin-mineradio-lyric-out {
+  from { opacity: 0.9; transform: translate3d(0, -50%, 0) scale(1); filter: blur(0); }
+  to { opacity: 0; transform: translate3d(0, calc(-50% - 90px), 0) scale(0.74); filter: blur(7px); }
+}
+
 .toast-container[data-soda-plugin-toast] {
   pointer-events: none;
   position: fixed;

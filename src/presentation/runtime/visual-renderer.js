@@ -12,6 +12,7 @@
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, rect.width, rect.height);
     const audioState = readVisualAudioState(now);
+    syncVisualLyricsStage(now, audioState);
     const rhythmFrame = createVisualRhythmFrame(audioState);
     for (const particle of visualStageParticles) {
       const localPulse = audioState.playing

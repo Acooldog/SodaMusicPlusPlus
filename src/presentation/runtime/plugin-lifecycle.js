@@ -3,6 +3,7 @@
     getDownloadController().mount();
     const ui = getSettingsUi();
     if (!ui) return;
+    let downloadSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="download"]`);
     let playerSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`);
     let authorSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="author"]`);
     const staleSections = [...ui.menu.querySelectorAll(`[${sectionMarker}]`)].filter(section => (
@@ -13,22 +14,26 @@
     ));
     staleSections.forEach(section => section.remove());
     if (staleSections.length) visualDrawer = undefined;
+    downloadSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="download"]`)
+      || createPluginDownloadSection();
     playerSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`)
-      || createPluginSection();
+      || createPluginPlayerSection();
     authorSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="author"]`)
       || createPluginAuthorSection();
+    if (!downloadSection.isConnected) ui.menu.appendChild(downloadSection);
     if (!playerSection.isConnected) ui.menu.appendChild(playerSection);
     if (!authorSection.isConnected) ui.menu.appendChild(authorSection);
 
     const navEntries = [
+      ['plugin', '\u63d2\u4ef6', downloadSection],
       ['player', '\u63d2\u4ef6-\u64ad\u653e\u5668', playerSection],
-      ['author', '\u63d2\u4ef6-\u5173\u4e8e\u63d2\u4ef6\u4f5c\u8005', authorSection],
+      ['author', '\u63d2\u4ef6-\u5173\u4e8e\u4f5c\u8005', authorSection],
     ];
     navEntries.forEach(([key, label, section]) => {
       let navItem = ui.nav.querySelector(`[${navMarker}][data-soda-plugin-nav-key="${key}"]`);
       if (!navItem || navItem.dataset.sodaPluginNavVersion !== version) {
         navItem?.remove();
-        navItem = scopedElement('div', settingScope, 'nav-item soda-plugin-sub-nav-item');
+        navItem = scopedElement('div', settingScope, 'nav-item');
         navItem.setAttribute(navMarker, '');
         navItem.dataset.sodaPluginNavKey = key;
         navItem.dataset.sodaPluginNavVersion = version;
@@ -40,12 +45,13 @@
     ui.nav.querySelectorAll(`[${navMarker}]`).forEach(item => {
       if (!item.dataset.sodaPluginNavKey) item.remove();
     });
+    bindSettingsRows(downloadSection);
     bindSettingsRows(playerSection);
     bindAuthorSettingsRows(authorSection);
     updateSettingValues(playerSection);
     if (!bridgeStatusTimer) {
-      refreshBridgeStatus(playerSection);
-      bridgeStatusTimer = window.setInterval(() => refreshBridgeStatus(playerSection), 5000);
+      refreshBridgeStatus(downloadSection);
+      bridgeStatusTimer = window.setInterval(() => refreshBridgeStatus(downloadSection), 5000);
     }
     bindNativeNavReset(ui);
   }
@@ -55,7 +61,10 @@
     boundPageHooks = true;
     document.addEventListener('click', capturePlayable, true);
     bindVisualSelection();
+    bindNativeAudioEffectClicks();
     window.setInterval(syncDownloadMenu, 350);
+    window.setInterval(syncBatchDownloadControls, 600);
+    window.setInterval(syncNativeAudioPluginBanner, 500);
     taskbarController = createTaskbarController({
       document,
       window,

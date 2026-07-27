@@ -1,7 +1,14 @@
   function readVisualAudioState(now) {
     const audio = findPlayingAudio();
-    const playbackTime = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : now / 1000;
-    const playing = Boolean(audio && !audio.paused && !audio.ended);
+    const shared = readSharedVisualPlayback(now);
+    const audioPlaying = Boolean(audio && !audio.paused && !audio.ended);
+    const nativePlaying = nativePlayerIndicatesPlaying();
+    const playing = audio ? audioPlaying : Boolean(nativePlaying || shared?.playing);
+    const playbackTime = audio && Number.isFinite(audio.currentTime)
+      ? audio.currentTime
+      : shared?.currentTime || now / 1000;
+    syncSharedVisualPlayback(now, audio, playing, playbackTime);
+    logVisualAudioDiagnostics(now, audio, playing, playbackTime, shared);
     const analyser = ensureVisualAudioAnalyser(audio);
     if (analyser && visualAudioData && playing) {
       analyser.getByteFrequencyData(visualAudioData);

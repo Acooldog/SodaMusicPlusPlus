@@ -1,14 +1,21 @@
   function syncVisualStage() {
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
-    if (visualMode !== visualModeKey) {
+    if (visualMode !== visualModeKey || visualSettings.coverTheme === 'native') {
       stopVisualBackground();
       stopVisualStage();
       document.querySelectorAll('.soda-plugin-mineradio-host').forEach(node => node.classList.remove('soda-plugin-mineradio-host'));
       return;
     }
     syncVisualBackground();
-    if (!host || !coverElement) {
+    if (!host) {
+      stopVisualLyricsStage();
+      stopVisualStage();
+      return;
+    }
+    visualStageHostElement = host;
+    syncVisualLyricsStage();
+    if (!coverElement) {
       const now = performance.now();
       if (visualStage?.isConnected && visualStageMissingSince === undefined) {
         visualStageMissingSince = now;
@@ -23,19 +30,19 @@
         }
         return;
       }
-      stopVisualStage();
-      if (host) host.classList.remove('soda-plugin-mineradio-host');
+      stopVisualStage(true);
+      syncVisualLyricsStage();
+      host.classList.remove('soda-plugin-mineradio-host');
       return;
     }
     visualStageMissingSince = undefined;
     host.classList.add('soda-plugin-mineradio-host');
-    visualStageHostElement = host;
     startVisualStage(coverElement);
   }
 
   function syncVisualDrawer() {
     const host = visibleLyricsHost();
-    const visible = Boolean(host);
+    const visible = state.fullscreenBeta && Boolean(host);
     if (visualFullscreenButton) {
       visualFullscreenButton.hidden = !visible || visualMode !== visualModeKey;
       visualFullscreenButton.style.top = '48px';
@@ -132,44 +139,63 @@
       selectNativeAudioEffect(audioSettings.nativeEffect);
     }
     saveAudioSettings();
+    debugLogThrottled('custom-audio-control-changed', {
+      key,
+      value: key === 'band' ? value.value : audioSettings[key],
+      customEnabled: audioSettings.customEnabled,
+    }, 300, `custom-audio-control-${key}`);
     updateAudioDialogValues();
-  }
-
-  function findNativeAudioEffectItem(label) {
-    const expected = String(label || '').trim();
-    if (!expected) return undefined;
-    const candidates = [...document.querySelectorAll('button, [role="menuitem"], .menu-item, [class*="effect"]')]
-      .filter(node => !node.closest('[data-soda-plugin-audio-dialog]'))
-      .map(node => ({ node, text: String(node.textContent || '').trim() }))
-      .filter(item => item.text && item.text.includes(expected));
-    return candidates.find(item => item.text === expected)?.node
-      || candidates.sort((left, right) => left.text.length - right.text.length)[0]?.node;
-  }
-
-  function findNativeAudioMenu() {
-    const item = findNativeAudioEffectItem(nativeAudioEffectOptions[1][1]);
-    return item?.closest('.menu, [role="menu"], [class*="effect"]') || item?.parentElement;
   }
 
   function syncNativeAudioPluginBanner() {
     const menu = findNativeAudioMenu();
-    if (!menu) return;
-    const existing = menu.querySelector('[data-soda-plugin-native-custom-audio]');
-    if (!audioSettings.customEnabled) {
-      existing?.remove();
+    if (!menu) {
+      debugLogThrottled('custom-audio-menu-unresolved', {}, 2500, 'custom-audio-menu-unresolved');
       return;
     }
-    if (existing) return;
-    const sample = findNativeAudioEffectItem(nativeAudioEffectOptions[0][1]);
-    const banner = sample ? sample.cloneNode(false) : document.createElement('div');
-    banner.setAttribute('data-soda-plugin-native-custom-audio', '');
-    banner.classList.add('selected', 'soda-plugin-native-custom-audio-banner');
-    banner.textContent = 'SVIP  \u6b63\u5728\u4f7f\u7528\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548';
-    const check = document.createElement('span');
-    check.className = 'soda-plugin-native-audio-check';
-    check.textContent = '\u2713';
-    banner.appendChild(check);
-    menu.prepend(banner);
+    menu.querySelectorAll([
+      '[data-soda-plugin-native-custom-audio]',
+      '[data-soda-plugin-native-custom-audio-entry]',
+      '[data-soda-plugin-native-custom-audio-status]',
+    ].join(', ')).forEach(node => node.remove());
+    const grid = findNativeAudioGrid(menu);
+    const entry = createNativeAudioPluginItem(
+      'data-soda-plugin-native-custom-audio-entry',
+      'soda-plugin-native-custom-audio-entry',
+      event => {
+        event.preventDefault();
+        event.stopPropagation();
+        debugLog('custom-audio-native-entry-clicked', { source: 'native-effect-grid' });
+        openAudioDialog('native-effect-menu');
+      },
+    );
+    setNativeAudioItemText(entry, '\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548', '\u6253\u5f00\u8be6\u7ec6\u8c03\u97f3');
+    const entryCheck = document.createElement('span');
+    entryCheck.className = 'soda-plugin-native-audio-check';
+    entryCheck.textContent = '\u2713';
+    entryCheck.hidden = !audioSettings.customEnabled;
+    entry.appendChild(entryCheck);
+    entry.classList.toggle('selected', audioSettings.customEnabled);
+    grid.appendChild(entry);
+
+    if (audioSettings.customEnabled) {
+      const banner = createNativeAudioPluginItem(
+        'data-soda-plugin-native-custom-audio-status',
+        'soda-plugin-native-custom-audio-status',
+        event => {
+          event.preventDefault();
+          event.stopPropagation();
+          openAudioDialog('native-effect-status');
+        },
+      );
+      setNativeAudioItemText(banner, '\u6b63\u5728\u4f7f\u7528\u63d2\u4ef6\u81ea\u5b9a\u4e49\u97f3\u6548', '\u70b9\u51fb\u8c03\u6574');
+      menu.prepend(banner);
+    }
+    debugLogThrottled('custom-audio-menu-synced', {
+      customEnabled: audioSettings.customEnabled,
+      menu: describeElement(menu),
+      grid: describeElement(grid),
+    }, 2500, 'custom-audio-menu-synced');
   }
 
   function bindNativeAudioEffectClicks() {
@@ -178,7 +204,10 @@
     document.addEventListener('click', event => {
       const target = event.target instanceof Element ? event.target : null;
       const item = target?.closest('button, [role="menuitem"], .menu-item, [class*="effect"]');
-      if (!item || item.hasAttribute('data-soda-plugin-native-custom-audio')) return;
+      if (!item
+        || item.hasAttribute('data-soda-plugin-native-custom-audio')
+        || item.hasAttribute('data-soda-plugin-native-custom-audio-entry')
+        || item.hasAttribute('data-soda-plugin-native-custom-audio-status')) return;
       const menu = item.closest('.menu, [role="menu"], [class*="effect"]');
       if (!menu) return;
       const menuText = String(menu.textContent || '');

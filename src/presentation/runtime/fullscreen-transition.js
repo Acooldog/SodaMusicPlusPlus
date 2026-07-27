@@ -23,7 +23,7 @@
 
   function syncVisualFullscreenButton() {
     if (!visualFullscreenButton) return;
-    const visible = Boolean(visibleLyricsHost()) && visualMode === visualModeKey;
+    const visible = state.fullscreenBeta && Boolean(visibleLyricsHost()) && visualMode === visualModeKey;
     visualFullscreenButton.hidden = !visible;
     const fullscreen = visualFullscreenTarget || visualFullscreenProgress > 0.5;
     const icon = visualFullscreenButton.querySelector('img');
@@ -111,6 +111,11 @@
 
   function applyVisualFullscreenProgress(progress) {
     visualFullscreenProgress = Math.max(0, Math.min(1, progress));
+    debugLogThrottled('visual-fullscreen-progress', {
+      progress: Number(visualFullscreenProgress.toFixed(3)),
+      target: visualFullscreenTarget,
+      animating: visualFullscreenAnimating,
+    }, 1200, 'visual-fullscreen-progress');
     syncVisualParticleDensity();
     syncVisualFullscreenCanvas();
     syncNativeCoverVisibility();

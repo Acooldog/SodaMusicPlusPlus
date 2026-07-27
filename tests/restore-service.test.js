@@ -53,7 +53,7 @@ service.restore({
 }, 'test-job').then(result => {
   assert.strictEqual(result.chunkId, 'test-chunk');
   assert.ok(argsSeen[0].includes('--fuzzy'));
-  assert.deepStrictEqual(argsSeen[0].slice(argsSeen[0].indexOf('--quality'), argsSeen[0].indexOf('--quality') + 2), ['--quality', 'highest']);
+  assert.deepStrictEqual(argsSeen[0].slice(argsSeen[0].indexOf('--quality'), argsSeen[0].indexOf('--quality') + 2), ['--quality', 'hi_res']);
   assert.deepStrictEqual(argsSeen[0].slice(argsSeen[0].indexOf('--artist'), argsSeen[0].indexOf('--artist') + 2), ['--artist', '\u7532']);
   assert.ok(events.some(item => item[0] === 'download-completed'));
   console.log('restore service tests passed');

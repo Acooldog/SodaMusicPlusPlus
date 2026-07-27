@@ -82,7 +82,7 @@ function createBridgeServer({ httpModule, host, port, maxBodyBytes, events, rest
         error?.message || String(error),
         normalizeQuality(typeof input.quality === 'string' ? input.quality : ''),
       );
-      if (jobId) {
+      if (jobId && !error?.waiting) {
         events.publish('download-failed', input, jobId, {
           status: 'failed',
           progress: 100,

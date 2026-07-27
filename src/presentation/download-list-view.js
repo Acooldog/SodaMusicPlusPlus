@@ -8,7 +8,8 @@ export function createDownloadListView(deps, getDownloads) {
   };
   const findRecord = jobId => getDownloads().find(item => item.jobId === jobId);
   const statusText = record => record.status === 'completed' ? '\u4e0b\u8f7d\u5b8c\u6210'
-    : record.status === 'failed' ? record.error || '\u4e0b\u8f7d\u5931\u8d25' : record.phase || '\u6b63\u5728\u4e0b\u8f7d';
+    : record.status === 'waiting' ? '\u7b49\u5f85\u7f13\u5b58'
+      : record.status === 'failed' ? record.error || '\u4e0b\u8f7d\u5931\u8d25' : record.phase || '\u6b63\u5728\u4e0b\u8f7d';
 
   function closeMenu() {
     if (!contextMenu) return;
@@ -40,6 +41,11 @@ export function createDownloadListView(deps, getDownloads) {
     if (!deps.openExternalUrl(url)) deps.showPluginToast('\u65e0\u6cd5\u6253\u5f00\u6587\u4ef6\u6240\u5728\u4f4d\u7f6e');
   }
 
+  function retry(record) {
+    closeMenu();
+    deps.retryRecord?.(record);
+  }
+
   function openMenu(x, y, record) {
     closeMenu();
     const menu = deps.document.createElement('div');
@@ -47,7 +53,9 @@ export function createDownloadListView(deps, getDownloads) {
     menu.setAttribute('data-v-a3c1393e', '');
     const options = record.status === 'completed'
       ? [{ label: '\u6253\u5f00\u6587\u4ef6\u6240\u5728\u4f4d\u7f6e', action: () => openLocation(record) }]
-      : [];
+      : record.status === 'waiting'
+        ? [{ label: '\u91cd\u8bd5', action: () => retry(record) }]
+        : [];
     options.push({ label: '\u5220\u9664', action: () => removeRecord(record) });
     options.forEach(option => {
       const item = deps.document.createElement('div');
@@ -86,7 +94,7 @@ export function createDownloadListView(deps, getDownloads) {
     header.appendChild(title);
     const tabs = deps.document.createElement('div');
     tabs.className = 'soda-plugin-download-tabs';
-    for (const [key, label] of [['downloading', '\u6b63\u5728\u4e0b\u8f7d'], ['completed', '\u4e0b\u8f7d\u5b8c\u6210']]) {
+    for (const [key, label] of [['downloading', '\u6b63\u5728\u4e0b\u8f7d'], ['waiting', '\u7b49\u5f85\u7f13\u5b58'], ['completed', '\u4e0b\u8f7d\u5b8c\u6210']]) {
       const button = deps.document.createElement('button');
       button.type = 'button';
       button.className = 'soda-plugin-download-tab';
@@ -95,6 +103,12 @@ export function createDownloadListView(deps, getDownloads) {
       button.addEventListener('click', () => { tab = key; render(); });
       tabs.appendChild(button);
     }
+    const retryAll = deps.document.createElement('button');
+    retryAll.type = 'button';
+    retryAll.className = 'soda-plugin-download-retry-all';
+    retryAll.textContent = '\u6279\u91cf\u91cd\u8bd5';
+    retryAll.hidden = true;
+    retryAll.addEventListener('click', () => deps.retryWaiting?.());
     const list = deps.document.createElement('div');
     list.className = 'soda-plugin-download-list';
     list.setAttribute('data-soda-plugin-download-list', '');
@@ -107,7 +121,7 @@ export function createDownloadListView(deps, getDownloads) {
       event.stopPropagation();
       openMenu(event.clientX, event.clientY, record);
     });
-    page.append(header, tabs, list);
+    page.append(header, tabs, retryAll, list);
     host.appendChild(page);
     return page;
   }
@@ -121,11 +135,14 @@ export function createDownloadListView(deps, getDownloads) {
     if (!list) return;
     list.replaceChildren();
     const visible = getDownloads().filter(record => tab === 'completed'
-      ? record.status === 'completed' : record.status !== 'completed');
+      ? record.status === 'completed' : tab === 'waiting'
+        ? record.status === 'waiting' : !['completed', 'waiting'].includes(record.status));
+    const retryAll = page.querySelector('.soda-plugin-download-retry-all');
+    if (retryAll) retryAll.hidden = tab !== 'waiting' || !visible.length;
     if (!visible.length) {
       const empty = deps.document.createElement('div');
       empty.className = 'soda-plugin-download-empty';
-      empty.textContent = tab === 'completed' ? '\u6682\u65e0\u4e0b\u8f7d\u5b8c\u6210\u7684\u97f3\u4e50' : '\u6682\u65e0\u6b63\u5728\u4e0b\u8f7d\u7684\u97f3\u4e50';
+      empty.textContent = tab === 'completed' ? '\u6682\u65e0\u4e0b\u8f7d\u5b8c\u6210\u7684\u97f3\u4e50' : tab === 'waiting' ? '\u6682\u65e0\u7b49\u5f85\u7f13\u5b58\u7684\u97f3\u4e50' : '\u6682\u65e0\u6b63\u5728\u4e0b\u8f7d\u7684\u97f3\u4e50';
       list.appendChild(empty);
       return;
     }
@@ -171,6 +188,11 @@ export function createDownloadListView(deps, getDownloads) {
     render,
     closeMenu,
     getPage: () => page,
+    ensurePage: () => {
+      const host = deps.document.querySelector('.page');
+      if (!page || !page.isConnected || page.parentElement !== host) page = undefined;
+      return page || createPage();
+    },
     openPage: () => { if (page) page.hidden = false; render(); },
     closePage: () => { closeMenu(); if (page) page.hidden = true; },
   };
