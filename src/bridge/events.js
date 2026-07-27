@@ -15,10 +15,12 @@ class DownloadEventBus {
   publish(event, input, jobId, detail = {}) {
     const payload = {
       jobId,
+      trackId: typeof input?.trackId === 'string' ? input.trackId : '',
       title: typeof input?.title === 'string' ? input.title : '',
       artist: typeof input?.artist === 'string' ? input.artist : '',
       album: typeof input?.album === 'string' ? input.album : '',
       quality: typeof input?.quality === 'string' ? input.quality : '',
+      cover: input?.cover || '',
       ...detail,
     };
     const message = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;

@@ -117,6 +117,13 @@
         showPluginToast,
         debugLog,
         openExternalUrl,
+        retryRecord: record => startDownload({
+          id: record.trackId || '',
+          media_type: 'track',
+          name: record.title,
+          artists: record.artist ? [{ name: record.artist }] : [],
+          album: record.album ? { name: record.album } : undefined,
+        }),
       });
     }
     return downloadController;

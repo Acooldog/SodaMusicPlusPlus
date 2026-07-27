@@ -170,6 +170,20 @@ class RestoreService {
         }
         const error = result?.error || stderr.trim() || `restore exited with code ${code}`;
         const friendlyError = friendlyRestoreError(error, normalized.quality);
+        const waiting = /No matching resourceId or chunkId/i.test(error);
+        if (waiting) {
+          this.events.publish('download-waiting', input, jobId, {
+            status: 'waiting',
+            progress: 0,
+            phase: '\u7b49\u5f85\u6c7d\u6c34\u751f\u6210\u7f13\u5b58',
+            error: friendlyError,
+          });
+          this.logger('restore-waiting-cache', { jobId, quality: normalized.quality });
+          const waitingError = new Error(friendlyError);
+          waitingError.waiting = true;
+          reject(waitingError);
+          return;
+        }
         this.events.publish('download-failed', input, jobId, {
           status: 'failed',
           progress: 100,

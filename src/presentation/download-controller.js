@@ -30,6 +30,7 @@ export function createDownloadController(deps) {
     if (!record) {
       record = {
         jobId: payload.jobId,
+        trackId: payload.trackId || '',
         title: payload.title || '\u672a\u77e5\u6b4c\u66f2',
         artist: payload.artist || '',
         album: payload.album || '',
@@ -42,7 +43,8 @@ export function createDownloadController(deps) {
       deps.setDownloads([record, ...getDownloads()]);
     }
     const status = eventName === 'download-completed' ? 'completed'
-      : eventName === 'download-failed' ? 'failed' : 'downloading';
+      : eventName === 'download-waiting' ? 'waiting'
+        : eventName === 'download-failed' ? 'failed' : 'downloading';
     update(payload.jobId, {
       status,
       progress: normalize(payload.progress),
@@ -52,6 +54,7 @@ export function createDownloadController(deps) {
       error: payload.error || record.error || '',
       validated: payload.validated === true || record.validated === true,
       cover: payload.cover || record.cover || '',
+      trackId: payload.trackId || record.trackId || '',
     });
   }
 
@@ -59,6 +62,8 @@ export function createDownloadController(deps) {
     ...deps,
     setDownloads: deps.setDownloads,
     ignoreJob: jobId => ignoredJobs.add(jobId),
+    retryRecord: deps.retryRecord,
+    retryWaiting: () => getDownloads().filter(item => item.status === 'waiting').forEach(item => deps.retryRecord?.(item)),
   }, getDownloads);
   const sidebarView = createDownloadSidebarView(deps, openPage, closePage);
   const eventStream = createDownloadEventStream({
@@ -70,7 +75,7 @@ export function createDownloadController(deps) {
 
   function openPage() {
     sidebarView.mount();
-    const page = listView.getPage() || listView.createPage();
+    const page = listView.ensurePage() || listView.getPage() || listView.createPage();
     if (!page) return;
     sidebarView.setActive(true);
     listView.openPage();
