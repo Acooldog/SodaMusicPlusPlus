@@ -5,7 +5,16 @@
     if (visualSelectionDrag.mode === 'resize' && visualSelectedKind === 'lyrics-stage') {
       visualSettings.lyricsWidth = Math.max(240, Math.min(1800, Math.round(visualSelectionDrag.width + deltaX)));
       visualSettings.lyricsHeight = Math.max(120, Math.min(1200, Math.round(visualSelectionDrag.height + deltaY)));
-      saveVisualSettings();
+      scheduleVisualSettingsSave();
+      updateVisualSelectionBox();
+      return;
+    }
+    if (visualSelectionDrag.mode === 'resize' && visualSelectedKind === 'cover') {
+      visualSettings.coverWidth = Math.max(160, Math.min(1800, Math.round(visualSelectionDrag.width + deltaX)));
+      visualSettings.coverHeight = Math.max(160, Math.min(1800, Math.round(visualSelectionDrag.height + deltaY)));
+      positionVisualStage(visualStageCoverElement);
+      scheduleVisualStageResize();
+      scheduleVisualSettingsSave();
       updateVisualSelectionBox();
       return;
     }
@@ -14,6 +23,10 @@
         x: visualSelectionDrag.coverX + deltaX,
         y: visualSelectionDrag.coverY + deltaY,
       };
+      visualSettings.coverOffsetX = Math.max(-1200, Math.min(1200, visualSelectionCoverOffset.x));
+      visualSettings.coverOffsetY = Math.max(-900, Math.min(900, visualSelectionCoverOffset.y));
+      positionVisualStage(visualStageCoverElement);
+      scheduleVisualSettingsSave();
     } else if (visualSelectedKind === 'lyric') {
       visualSelectionLyricOffset = {
         x: visualSelectionDrag.lyricX + deltaX,
@@ -26,7 +39,7 @@
       };
       visualSettings.lyricsX = Math.max(-480, Math.min(480, Math.round(visualSelectionLyricOffset.x)));
       visualSettings.lyricsY = Math.max(-360, Math.min(360, Math.round(visualSelectionLyricOffset.y)));
-      saveVisualSettings();
+      scheduleVisualSettingsSave();
     } else if (visualSelectedKind === 'reference-cover') {
       visualSelectionReferenceCoverOffset = {
         x: visualSelectionDrag.referenceCoverX + deltaX,
@@ -38,6 +51,7 @@
   }
 
   function handleVisualSelectionPointerUp() {
+    if (visualSelectionDrag) saveVisualSettings();
     visualSelectionDrag = undefined;
   }
 

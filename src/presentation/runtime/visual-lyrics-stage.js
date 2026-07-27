@@ -91,13 +91,13 @@
     const rect = host?.getBoundingClientRect();
     if (!rect?.width || !rect?.height) return;
     visualLyricsStageHost = host;
-    surface.style.left = `${Math.round(rect.left)}px`;
-    surface.style.top = `${Math.round(rect.top)}px`;
+    surface.style.left = `${rect.left.toFixed(2)}px`;
+    surface.style.top = `${rect.top.toFixed(2)}px`;
     const width = Number(visualSettings.lyricsWidth) > 0 ? Number(visualSettings.lyricsWidth) : rect.width;
     const height = Number(visualSettings.lyricsHeight) > 0 ? Number(visualSettings.lyricsHeight) : rect.height;
-    surface.style.width = `${Math.round(width)}px`;
-    surface.style.height = `${Math.round(height)}px`;
-    surface.style.transform = `translate3d(${Math.round(visualSettings.lyricsX)}px, ${Math.round(visualSettings.lyricsY)}px, 0)`;
+    surface.style.width = `${width.toFixed(2)}px`;
+    surface.style.height = `${height.toFixed(2)}px`;
+    surface.style.transform = `translate3d(${Number(visualSettings.lyricsX || 0).toFixed(2)}px, ${Number(visualSettings.lyricsY || 0).toFixed(2)}px, 0)`;
     surface.style.setProperty('--soda-plugin-lyrics-stage-size', `${Math.max(16, Math.min(96, Number(visualSettings.lyricSize) || 30))}px`);
     const lyricWindow = visualLyricWindow(host);
     const diagnostics = {
@@ -139,8 +139,12 @@
     }
     const lineHeight = Math.max(28, Math.min(76, height * 0.19));
     const slotHeight = Math.max(48, Math.min(132, lineHeight * 1.8));
-    const beat = Math.max(0, Math.min(1.2, audioState.beat || 0));
-    const pulse = Math.max(0, Math.min(1.2, audioState.pulse || 0));
+    const beatInput = Math.max(0, Math.min(1.2, audioState.beat || 0));
+    const pulseInput = Math.max(0, Math.min(1.2, audioState.pulse || 0));
+    visualLyricsStageBeat += (beatInput - visualLyricsStageBeat) * 0.18;
+    visualLyricsStagePulse += (pulseInput - visualLyricsStagePulse) * 0.16;
+    const beat = visualLyricsStageBeat;
+    const pulse = visualLyricsStagePulse;
     const time = now * 0.001;
     const sweep = Math.max(0, Math.min(1, (now - visualLyricsStageStartedAt) / 2200));
     lyricWindow.lines.forEach((entry, index) => {
@@ -160,7 +164,7 @@
       line.style.opacity = String(visibility);
       line.style.setProperty('--soda-plugin-lyrics-stage-line-height', `${Math.round(lineHeight)}px`);
       line.style.setProperty('--soda-plugin-lyrics-stage-slot-height', `${Math.round(slotHeight)}px`);
-      line.style.transform = `translate3d(0, calc(-50% + ${Math.round(distance * lineHeight + bob)}px), 0) scale(${scale.toFixed(3)})`;
+      line.style.transform = `translate3d(0, calc(-50% + ${(distance * lineHeight + bob).toFixed(2)}px), 0) scale(${scale.toFixed(3)})`;
       line.style.setProperty('--soda-plugin-mineradio-line-progress', `${(sweep * 100).toFixed(2)}%`);
     });
   }
@@ -194,6 +198,8 @@
     visualLyricsStageLines = [];
     visualLyricsStageText = '';
     visualLyricsStageStartedAt = 0;
+    visualLyricsStageBeat = 0;
+    visualLyricsStagePulse = 0;
   }
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {

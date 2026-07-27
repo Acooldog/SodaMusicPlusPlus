@@ -60,6 +60,26 @@
   pointer-events: none !important;
 }
 
+.soda-plugin-lyrics-player-expanded .track,
+.soda-plugin-lyrics-player-expanded [class*="track-info"],
+.soda-plugin-lyrics-player-expanded [class*="song-info"],
+.soda-plugin-lyrics-player-expanded .track .info,
+.soda-plugin-lyrics-player-expanded .track .cover,
+.soda-plugin-lyrics-player-expanded .track img {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.soda-plugin-lyrics-player-expanded .track,
+.soda-plugin-lyrics-player-expanded [class*="track-info"],
+.soda-plugin-lyrics-player-expanded [class*="song-info"] {
+  display: flex !important;
+}
+
+.soda-plugin-lyrics-player-expanded .track img {
+  display: block !important;
+}
+
 .soda-plugin-native-lyrics-suppressed [class*="lyric"],
 .soda-plugin-native-lyrics-suppressed [class*="lyrics"],
 .soda-plugin-native-lyrics-suppressed [data-testid*="lyric"] {

@@ -40,13 +40,22 @@
     visualSelectionBox = undefined;
   }
 
+  function scheduleVisualSettingsSave() {
+    if (visualSelectionSaveFrame) return;
+    visualSelectionSaveFrame = window.requestAnimationFrame(() => {
+      visualSelectionSaveFrame = undefined;
+      saveVisualSettings();
+    });
+  }
+
   function selectionContainsPoint(rect, x, y) {
     return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
   }
 
   function applyVisualSelectionOffset() {
     if (visualSelectedKind === 'cover' && visualStage) {
-      visualStage.style.transform = `translate(${visualSelectionCoverOffset.x}px, ${visualSelectionCoverOffset.y}px)`;
+      visualStage.style.removeProperty('transform');
+      positionVisualStage(visualStageCoverElement);
     }
     if (visualSelectedKind === 'lyrics-stage' && visualLyricsStageSurface) {
       visualLyricsStageSurface.style.transform = `translate3d(${visualSelectionLyricOffset.x}px, ${visualSelectionLyricOffset.y}px, 0)`;
@@ -105,6 +114,12 @@
         y: Number(visualSettings.lyricsY) || 0,
       };
     }
+    if (kind === 'cover') {
+      visualSelectionCoverOffset = {
+        x: Number(visualSettings.coverOffsetX) || 0,
+        y: Number(visualSettings.coverOffsetY) || 0,
+      };
+    }
     visualSelectionBox = document.createElement('div');
     visualSelectionBox.className = 'soda-plugin-visual-selection-box';
     visualSelectionBox.setAttribute('aria-label', '\u62d6\u52a8\u8c03\u6574\u4f4d\u7f6e');
@@ -121,20 +136,24 @@
       slider.addEventListener('input', event => {
         event.stopPropagation();
         visualSettings.lyricSize = Math.max(16, Math.min(96, Number(event.currentTarget.value) || 30));
-        saveVisualSettings();
+        scheduleVisualSettingsSave();
         applyVisualSettings(visibleLyricsHost());
         updateVisualSelectionBox();
       });
       slider.addEventListener('pointerdown', event => event.stopPropagation());
       visualSelectionBox.appendChild(slider);
 
+    }
+    if (kind === 'lyrics-stage' || kind === 'cover') {
       const resizeHandle = document.createElement('div');
       resizeHandle.className = 'soda-plugin-visual-selection-resize';
       resizeHandle.setAttribute('data-soda-plugin-visual-resize', '');
-      resizeHandle.setAttribute('aria-label', '\u8c03\u6574\u6b4c\u8bcd\u5bb9\u5668\u5927\u5c0f');
+      resizeHandle.setAttribute('aria-label', kind === 'cover'
+        ? '\u8c03\u6574\u5c01\u9762\u5927\u5c0f' : '\u8c03\u6574\u6b4c\u8bcd\u5bb9\u5668\u5927\u5c0f');
       resizeHandle.addEventListener('pointerdown', event => {
         event.preventDefault();
         event.stopPropagation();
+        resizeHandle.setPointerCapture?.(event.pointerId);
         beginVisualSelectionResize(event);
       });
       visualSelectionBox.appendChild(resizeHandle);
@@ -160,13 +179,17 @@
   }
 
   function beginVisualSelectionResize(event) {
-    if (visualSelectedKind !== 'lyrics-stage' || !visualSelectedElement) return;
+    if (!['lyrics-stage', 'cover'].includes(visualSelectedKind) || !visualSelectedElement) return;
     const rect = visualSelectedElement.getBoundingClientRect();
     visualSelectionDrag = {
       startX: event.clientX,
       startY: event.clientY,
-      width: Number(visualSettings.lyricsWidth) || rect.width,
-      height: Number(visualSettings.lyricsHeight) || rect.height,
+      width: visualSelectedKind === 'cover'
+        ? (Number(visualSettings.coverWidth) || rect.width)
+        : (Number(visualSettings.lyricsWidth) || rect.width),
+      height: visualSelectedKind === 'cover'
+        ? (Number(visualSettings.coverHeight) || rect.height)
+        : (Number(visualSettings.lyricsHeight) || rect.height),
       mode: 'resize',
     };
   }
@@ -177,7 +200,13 @@
       return;
     }
     if (visualSelectionBox?.contains(event.target)) {
-      if (event.target?.closest?.('[data-soda-plugin-visual-size]')) return;
+      if (event.target?.closest?.('[data-soda-plugin-visual-size], [data-soda-plugin-visual-resize]')) return;
+      beginVisualSelectionDrag(event);
+      return;
+    }
+    if (!visualFullscreenTarget && visualStage?.isConnected
+      && selectionContainsPoint(visualStage.getBoundingClientRect(), event.clientX, event.clientY)) {
+      selectVisualElement(visualStage, 'cover');
       beginVisualSelectionDrag(event);
       return;
     }

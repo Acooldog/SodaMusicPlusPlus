@@ -100,9 +100,19 @@
     if (resized && visualStageImage) buildCoverParticles(visualStageImage);
   }
 
+  function scheduleVisualStageResize() {
+    if (visualStageResizeFrame) return;
+    visualStageResizeFrame = window.requestAnimationFrame(() => {
+      visualStageResizeFrame = undefined;
+      resizeVisualStage();
+    });
+  }
+
   function stopVisualStage(keepLyricsStage = false) {
     clearVisualFullscreenTransition();
     stopVisualFullscreenCanvas();
+    if (visualStageResizeFrame) window.cancelAnimationFrame(visualStageResizeFrame);
+    visualStageResizeFrame = undefined;
     if (visualStageFrame) window.cancelAnimationFrame(visualStageFrame);
     visualStageFrame = undefined;
     visualStageLastFrame = 0;
@@ -137,10 +147,24 @@
     if (!visualStage || !coverElement) return;
     const measuredRect = coverElement.getBoundingClientRect();
     const measured = measuredRect.width && measuredRect.height ? measuredRect : visualCoverSourceRect;
-    const rect = visualNoLyricsTargetRect(coverElement, measured);
+    if (!measured?.width || !measured.height) return;
+    const width = Number(visualSettings.coverWidth) > 0
+      ? Number(visualSettings.coverWidth) : measured.width;
+    const height = Number(visualSettings.coverHeight) > 0
+      ? Number(visualSettings.coverHeight) : measured.height;
+    const sized = {
+      ...measured,
+      width,
+      height,
+      right: measured.left + width,
+      bottom: measured.top + height,
+    };
+    const rect = visualNoLyricsTargetRect(coverElement, sized);
     if (!rect?.width || !rect?.height) return;
-    visualStage.style.left = `${Math.round(rect.left)}px`;
-    visualStage.style.top = `${Math.round(rect.top)}px`;
+    const offsetX = Number(visualSettings.coverOffsetX) || 0;
+    const offsetY = Number(visualSettings.coverOffsetY) || 0;
+    visualStage.style.left = `${Math.round(rect.left + offsetX)}px`;
+    visualStage.style.top = `${Math.round(rect.top + offsetY)}px`;
     visualStage.style.width = `${Math.round(rect.width)}px`;
     visualStage.style.height = `${Math.round(rect.height)}px`;
   }

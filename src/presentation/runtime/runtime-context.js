@@ -126,6 +126,7 @@
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
+  let visualStageResizeFrame;
   let visualStageLastFrame = 0;
   let visualStageHostElement;
   let visualStageTransitionProbeAt = 0;
@@ -154,6 +155,8 @@
   let visualLyricsStageText = '';
   let visualLyricsStageStartedAt = 0;
   let visualLyricsStageFrame;
+  let visualLyricsStageBeat = 0;
+  let visualLyricsStagePulse = 0;
   let visualNoLyricsActive = false;
   let visualNoLyricsCandidateSince;
   let visualNoLyricsHost;
@@ -173,6 +176,7 @@
   let visualSelectionReferenceCoverOffset = { x: 0, y: 0 };
   let visualSelectionLyricOffset = { x: 0, y: 0 };
   let visualSelectionLyricOriginalTransform;
+  let visualSelectionSaveFrame;
   let visualSelectionBound = false;
   let visualAudioContext;
   let visualAudioSource;
