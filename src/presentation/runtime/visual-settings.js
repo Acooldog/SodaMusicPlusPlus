@@ -134,9 +134,9 @@
     const semanticHost = host.matches(
       '.lyric, .lyrics, .lyrics-container, .lyrics-view, .lyric-viewport, [class*="lyric"], [class*="Lyrics"], [class*="lyrics"], [data-testid*="lyric"], [data-testid*="lyrics"], [data-soda-lyrics]',
     );
-    if (semanticHost) return true;
+    if (semanticHost && String(host.textContent || '').trim()) return true;
     return [...host.querySelectorAll(
-      '[aria-current="true"], [data-active="true"], .line, [class*="line"], p',
+      '[class*="lyric"], [class*="lyrics"], [aria-current="true"], [data-active="true"], .line, [class*="line"], p',
     )].some(node => {
       const rect = node.getBoundingClientRect();
       const style = window.getComputedStyle(node);
@@ -144,6 +144,23 @@
         && rect.width > 80 && rect.height > 12
         && style.display !== 'none' && style.visibility !== 'hidden';
     });
+  }
+
+  function isSodaListeningMode() {
+    const active = [...document.querySelectorAll(
+      '.nav-item.active, .nav-item.is-active, .nav-item.selected, .nav-item.current, [role="tab"][aria-selected="true"], [aria-current="page"], a.active, button.active, [class*="nav"][class*="active"], [class*="menu"][class*="active"], [class*="item"][class*="selected"]',
+    )].filter(node => String(node.textContent || '').replace(/\s+/g, '').trim() === '\u542c\u6b4c\u6a21\u5f0f');
+    if (!active.length) return false;
+    const lyricCandidates = [...document.querySelectorAll(
+      '.lyric, .lyrics, .lyrics-container, .lyrics-view, .lyric-viewport, .scene-mode, [class*="lyric"], [class*="Lyrics"], [class*="lyrics"], [class*="scene-mode"], [data-testid*="lyric"], [data-testid*="lyrics"], [data-soda-lyrics]',
+    )].filter(node => {
+      const rect = node.getBoundingClientRect();
+      const style = window.getComputedStyle(node);
+      return rect.width > 240 && rect.height > 40
+        && style.display !== 'none' && style.visibility !== 'hidden'
+        && hasVisibleLyricsContent(node);
+    });
+    return lyricCandidates.length === 0;
   }
 
   function visibleLyricsHost() {
