@@ -2,12 +2,6 @@
     return String(value || '').replace(/\s+/g, ' ').trim();
   }
 
-  function isRenderableVisualLyricText(value) {
-    const text = cleanVisualLyricText(value);
-    return Boolean(text)
-      && !/^(暂无歌词|暂无歌词\.\.\.|纯音乐|纯音乐，请欣赏|没有歌词|no lyrics|instrumental)$/i.test(text);
-  }
-
   function ensureVisualLyricsStage() {
     if (!visualLyricsStageSurface) {
       visualLyricsStageSurface = document.createElement('div');
@@ -22,6 +16,9 @@
       const line = document.createElement('div');
       line.className = 'soda-plugin-mineradio-reference-line soda-plugin-lyrics-stage-line';
       line.setAttribute('data-soda-plugin-lyrics-stage-line', '');
+      const content = document.createElement('span');
+      content.className = 'soda-plugin-lyrics-stage-line-content';
+      line.appendChild(content);
       visualLyricsStageViewport.appendChild(line);
       visualLyricsStageLines.push(line);
     }
@@ -44,7 +41,7 @@
       ));
       return { node, text, rect, childWithSameText };
     }).filter(entry => (
-      isRenderableVisualLyricText(entry.text)
+      entry.text
       && entry.text.length <= 160
       && entry.rect.width > 80
       && entry.rect.height > 12
@@ -61,8 +58,7 @@
 
   function visualLyricWindow(host) {
     const active = findActiveVisualLyric(host);
-    const knownActiveText = isRenderableVisualLyricText(active?.textContent)
-      ? cleanVisualLyricText(active?.textContent) : '';
+    const knownActiveText = cleanVisualLyricText(active?.textContent);
     const entries = visualLyricCandidates(host);
     const indexedActive = entries.findIndex(entry => (
       entry.node === active || entry.text === knownActiveText
@@ -75,9 +71,8 @@
       return Math.abs(entryCenter - center) < Math.abs(bestCenter - center) ? index : best;
     }, 0);
     const activeIndex = indexedActive >= 0 ? indexedActive : centeredIndex;
-    const activeText = isRenderableVisualLyricText(active?.textContent)
-      ? cleanVisualLyricText(active?.textContent)
-      : (isRenderableVisualLyricText(entries[activeIndex]?.text) ? entries[activeIndex].text : '');
+    const activeText = cleanVisualLyricText(active?.textContent)
+      || entries[activeIndex]?.text || '';
     const lines = [-2, -1, 0, 1, 2].map(offset => ({
       offset,
       text: entries[activeIndex + offset]?.text || (offset === 0 ? activeText : ''),
@@ -156,7 +151,9 @@
         ? Math.sin(time * 1.8) * (3 + beat * 16) - beat * 16
         : Math.sin(time * 0.9 + index) * 1.2;
       const scale = distance === 0 ? 1 + beat * 0.09 + pulse * 0.04 : 0.78 + (2 - Math.abs(distance)) * 0.07;
-      line.textContent = entry.text;
+      const content = line.querySelector('.soda-plugin-lyrics-stage-line-content');
+      if (content) content.textContent = entry.text;
+      else line.textContent = entry.text;
       line.hidden = !entry.text;
       line.dataset.sodaPluginLyricsStagePosition = String(distance);
       line.dataset.sodaPluginLyricsStageActive = String(distance === 0);
@@ -200,34 +197,12 @@
   }
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {
-    const host = isSodaListeningMode()
-      ? undefined
-      : (visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost());
+    const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
     if (visualMode !== visualModeKey || visualSettings.lyricTheme === 'native' || !host) {
-      clearVisualNoLyricsState();
       stopVisualLyricsStage();
       host?.classList.remove('soda-plugin-native-lyrics-stage-hidden');
       return;
     }
-    const currentCover = visibleCoverElement(host) || visualStageCoverElement;
-    const lyricWindow = host ? visualLyricWindow(host) : undefined;
-    const hasLyrics = Boolean(lyricWindow?.activeText) && Boolean(lyricWindow?.entries?.length);
-    debugLogThrottled('visual-lyrics-eligibility', {
-      host: host ? describeElement(host) : null,
-      visualMode,
-      lyricTheme: visualSettings.lyricTheme,
-      coverTheme: visualSettings.coverTheme,
-      hasLyrics,
-      activeText: lyricWindow?.activeText || '',
-      lineCount: lyricWindow?.entries?.length || 0,
-    }, 1200, 'visual-lyrics-eligibility');
-    if (!hasLyrics) {
-      setVisualNoLyricsState(true, host, currentCover);
-      stopVisualLyricsStage();
-      host.classList.remove('soda-plugin-native-lyrics-stage-hidden');
-      return;
-    }
-    setVisualNoLyricsState(false, host, currentCover);
     if (shouldUseFullscreenParticleDensity()) {
       visualLyricsStageSurface?.classList.add('is-hidden');
       host.classList.remove('soda-plugin-native-lyrics-stage-hidden');

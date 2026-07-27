@@ -130,52 +130,23 @@
     });
   }
 
-  function isSodaListeningMode() {
-    const activeSelectors = [
-      '.nav-item.active', '.nav-item.is-active', '.nav-item.selected', '.nav-item.current',
-      '[role="tab"][aria-selected="true"]', '[aria-current="page"]',
-      'a.active', 'button.active', '[class*="nav"][class*="active"]',
-      '[class*="menu"][class*="active"]', '[class*="item"][class*="selected"]',
-    ];
-    const exactText = node => String(node?.textContent || '').replace(/\s+/g, '').trim() === '\u542c\u6b4c\u6a21\u5f0f';
-    const visible = node => {
-      if (!node) return false;
+  function hasVisibleLyricsContent(host) {
+    const semanticHost = host.matches(
+      '.lyric, .lyrics, .lyrics-container, .lyrics-view, .lyric-viewport, [class*="lyric"], [class*="Lyrics"], [class*="lyrics"], [data-testid*="lyric"], [data-testid*="lyrics"], [data-soda-lyrics]',
+    );
+    if (semanticHost) return true;
+    return [...host.querySelectorAll(
+      '[aria-current="true"], [data-active="true"], .line, [class*="line"], p',
+    )].some(node => {
       const rect = node.getBoundingClientRect();
       const style = window.getComputedStyle(node);
-      return rect.width > 0 && rect.height > 0
+      return String(node.textContent || '').trim().length > 0
+        && rect.width > 80 && rect.height > 12
         && style.display !== 'none' && style.visibility !== 'hidden';
-    };
-    const active = [...document.querySelectorAll(activeSelectors.join(', '))]
-      .filter(node => visible(node) && exactText(node));
-    if (active.length) {
-      debugLogThrottled('visual-listening-mode-state', {
-        active: true,
-        matches: active.slice(0, 4).map(describeElement),
-      }, 1200, 'visual-listening-mode-state');
-      return true;
-    }
-    const fallback = [...document.querySelectorAll(
-      'a, button, [role="tab"], [class*="nav"], [class*="menu"], [class*="item"]',
-    )].filter(node => visible(node) && exactText(node)
-      && /(active|selected|current)/i.test(String(node.className || '')));
-    if (fallback.length) {
-      debugLogThrottled('visual-listening-mode-state', {
-        active: true,
-        matches: fallback.slice(0, 4).map(describeElement),
-      }, 1200, 'visual-listening-mode-state');
-      return true;
-    }
-    return false;
+    });
   }
 
   function visibleLyricsHost() {
-    if (isSodaListeningMode()) {
-      debugLogThrottled('visual-lyrics-host-blocked', {
-        reason: '\u542c\u6b4c\u6a21\u5f0f',
-        bodyClass: document.body?.className || '',
-      }, 1200, 'visual-lyrics-host-blocked');
-      return undefined;
-    }
     const selector = [
       '.lyric',
       '.lyrics',
@@ -209,7 +180,8 @@
         const inViewport = rect.bottom > 0 && rect.right > 0
           && rect.top < window.innerHeight && rect.left < window.innerWidth;
         return rect.width > 240 && rect.height > 40 && inViewport
-          && style.display !== 'none' && style.visibility !== 'hidden';
+          && style.display !== 'none' && style.visibility !== 'hidden'
+          && hasVisibleLyricsContent(element);
       })
       .sort((left, right) => {
         const leftRect = left.getBoundingClientRect();
