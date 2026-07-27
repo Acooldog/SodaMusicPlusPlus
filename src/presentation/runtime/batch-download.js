@@ -104,9 +104,11 @@
       rows.forEach(row => {
         const playable = playableFromElement(row);
         if (!playable) return;
-        const available = qualityOptions(playable).map(option => option.key);
+        const available = Array.isArray(playable.bit_rates) && playable.bit_rates.length
+          ? qualityOptions(playable).map(option => option.key)
+          : [];
         const quality = state.batchMode === 'highest'
-          ? bestAvailableAudioQuality(available) || 'highest'
+          ? bestAvailableAudioQuality(available) || state.quality
           : state.quality;
         startDownload(playable, row, { qualityOverride: quality });
       });
