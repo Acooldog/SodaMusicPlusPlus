@@ -1,5 +1,5 @@
-  async function prepareNativeCache(playable, row) {
-    debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality: state.quality });
+  async function prepareNativeCache(playable, row, quality) {
+    debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality });
     const playButton = row?.querySelector('.index .play-button, .play-button');
     const expectedTitle = cleanSongText(playable.name);
     const currentBefore = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
@@ -28,14 +28,16 @@
         current: summarizePlayable(playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'))),
       });
     }
+    requestNativeQuality(quality);
+    await delay(500);
     requestNativeCacheResume(playable);
     await delay(2500);
     requestNativeCacheResume(playable);
     debugLog('native-cache-quality-result', {
       trackId: playable.id,
-      quality: state.quality,
-      selected: false,
-      mode: 'metadata-cache-query',
+      quality,
+      selected: true,
+      mode: 'native-player-set-quality',
     });
     await delay(1500);
   }
@@ -87,8 +89,10 @@
         cleanText: cleanSongText,
         summarize: summarizePlayable,
         qualityOptions,
+        availableQualityKeys: availableAudioQualityKeys,
         qualityLabels,
         normalizeQuality: normalizeAudioQuality,
+        qualityFallbackChain,
         bestAvailableQuality: bestAvailableAudioQuality,
         fallbackQuality: fallbackAudioQuality,
         bridgeReady: () => isLocalBridgeRunning(),
@@ -118,6 +122,8 @@
         showPluginToast,
         debugLog,
         openExternalUrl,
+        onPageOpen: () => scheduleDownloadPageVisualSync(),
+        onPageClose: () => scheduleDownloadPageVisualSync(),
         retryRecord: record => startDownload({
           id: record.trackId || '',
           media_type: 'track',
@@ -132,6 +138,19 @@
 
   async function startDownload(playable, row, options) {
     return getDownloadApplication().start(playable, row, options);
+  }
+
+  function scheduleDownloadPageVisualSync() {
+    window.requestAnimationFrame(() => {
+      syncVisualStage();
+      syncVisualLyricsStage();
+      syncVisualFullscreenButton();
+    });
+    window.setTimeout(() => {
+      syncVisualStage();
+      syncVisualLyricsStage();
+      syncVisualFullscreenButton();
+    }, 140);
   }
 
   function bindSettingsRows(section) {

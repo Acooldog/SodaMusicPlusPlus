@@ -75,14 +75,37 @@
     return undefined;
   }
 
+  const playableIdentityKeys = [
+    'id', 'track_id', 'trackId', 'song_id', 'songId', 'media_id', 'mediaId',
+    'resource_id', 'resourceId', 'vid', 'video_id', 'videoId',
+  ];
+
+  function playableIdentity(value) {
+    if (!value || typeof value !== 'object') return '';
+    for (const key of playableIdentityKeys) {
+      const candidate = value[key];
+      if (candidate !== undefined && candidate !== null && String(candidate).trim()) {
+        return String(candidate).trim();
+      }
+    }
+    return '';
+  }
+
+  function normalizePlayableIdentity(value) {
+    const id = playableIdentity(value);
+    if (!id) return value;
+    if (String(value.id || '').trim()) return value;
+    return { ...value, id, vid: value.vid || id };
+  }
+
   function unwrapPlayable(value, seen = new Set(), depth = 0) {
     const resolved = value?.value && typeof value.value === 'object' ? value.value : value;
-    if (!resolved || typeof resolved !== 'object' || seen.has(resolved) || depth > 2) return undefined;
+    if (!resolved || typeof resolved !== 'object' || seen.has(resolved) || depth > 4) return undefined;
     if (typeof Element !== 'undefined' && resolved instanceof Element) return undefined;
     seen.add(resolved);
     const hasPlayableMetadata = resolved.name || resolved.media_type || resolved.artists || resolved.album
       || resolved.cover_url || resolved.bit_rates || resolved.duration !== undefined;
-    if (resolved.id !== undefined && resolved.id !== null && resolved.id !== '' && hasPlayableMetadata) return resolved;
+    if (playableIdentity(resolved) && hasPlayableMetadata) return normalizePlayableIdentity(resolved);
     for (const key of ['playable', 'currentPlayable', 'track', 'song', 'item', 'data', 'music', 'media', 'entity', 'resource', 'currentTrack']) {
       const candidate = unwrapPlayable(resolved[key], seen, depth + 1);
       if (candidate) return candidate;
@@ -92,14 +115,16 @@
 
   function summarizePlayable(playable) {
     if (!playable || typeof playable !== 'object') return undefined;
+    const nested = playable.track || playable.song || playable.media || playable.resource;
+    const id = playableIdentity(playable) || playableIdentity(nested);
     return {
-      id: playable.id ?? playable.track?.id ?? '',
-      name: playable.name || playable.track?.name || '',
-      mediaType: playable.media_type || playable.type || playable.track?.media_type || '',
+      id,
+      name: playable.name || nested?.name || '',
+      mediaType: playable.media_type || playable.type || nested?.media_type || '',
       artists: Array.isArray(playable.artists)
         ? playable.artists.map(item => item?.name).filter(Boolean).slice(0, 3)
         : [],
-      album: playable.album?.name || playable.track?.album?.name || '',
+      album: playable.album?.name || nested?.album?.name || '',
       bitRates: Array.isArray(playable.bit_rates) ? playable.bit_rates.map(item => item?.quality).filter(Boolean) : [],
     };
   }
@@ -137,6 +162,7 @@
       const row = cursor.closest('.row');
       return {
         id,
+        vid: id,
         media_type: 'track',
         name: cleanSongText(row?.querySelector('.col.track')?.textContent || ''),
         artists: [],

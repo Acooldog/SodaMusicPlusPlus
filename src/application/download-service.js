@@ -21,14 +21,14 @@ export function createDownloadApplicationService(deps) {
       const title = deps.cleanText(playable.name) || '\u672a\u77e5\u6b4c\u66f2';
       const artist = deps.cleanText((playable.artists || []).map(item => item?.name).filter(Boolean).join(' / '));
       const album = deps.cleanText(playable.album?.name || '');
-      const availableQualities = Array.isArray(playable.bit_rates)
-        ? deps.qualityOptions(playable).map(option => option.key)
-        : [];
+      const availableQualities = deps.availableQualityKeys
+        ? deps.availableQualityKeys(playable)
+        : (Array.isArray(playable.bit_rates) ? deps.qualityOptions(playable).map(option => option.key) : []);
       const requestedQuality = deps.normalizeQuality(qualityOverride || deps.state.quality);
-      const fallbackQuality = (deps.fallbackQuality || deps.bestAvailableQuality)(availableQualities, deps.state.fallbackStrategy);
-      const selectedQuality = availableQualities.length && !availableQualities.includes(requestedQuality)
-        ? fallbackQuality || requestedQuality
-        : requestedQuality;
+      const qualityCandidates = (deps.qualityFallbackChain
+        ? deps.qualityFallbackChain(availableQualities, requestedQuality, deps.state.fallbackStrategy)
+        : [requestedQuality]).filter(Boolean);
+      const selectedQuality = qualityCandidates[0] || requestedQuality;
       if (selectedQuality !== requestedQuality) {
         deps.log('download-quality-unavailable', {
           title,
@@ -53,58 +53,100 @@ export function createDownloadApplicationService(deps) {
       deps.setRecords([record, ...deps.records()].slice(0, 100));
       deps.render();
       deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
-      try {
-        await deps.cache.prepare(playable, row);
-        deps.log('restore-start', {
-          jobId,
-          trackId: playable.id,
-          quality: selectedQuality,
-          outputDir: deps.state.directory,
-        });
-        const result = await deps.bridge.restore({
-          jobId,
-          trackId: playable.id,
-          quality: selectedQuality,
-          outputDir: deps.state.directory,
-          title,
-          artist,
-          album,
-          lyricsEnabled: deps.state.lyricsDownload,
-          lyricsText: deps.getLyrics?.(playable) || '',
-          coverData: await deps.getCoverData?.(playable) || '',
-          outputFormat: deps.state.outputFormat,
-        });
-        deps.log('restore-finished', {
-          jobId,
-          trackId: playable.id,
-          chunkId: result.chunkId || '',
-          quality: selectedQuality,
-          output: result.output || '',
-        });
-        deps.update(jobId, {
-          status: 'completed',
-          progress: 100,
-          phase: '\u4e0b\u8f7d\u5b8c\u6210',
-          chunkId: result.chunkId || '',
-          output: result.output || '',
-          validated: result.validated === true,
-        });
-        deps.notify(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
-      } catch (error) {
-        const waiting = error?.waiting === true || String(error?.message || '').includes('\u7f13\u5b58');
+      const lyricsText = deps.getLyrics?.(playable) || '';
+      const coverData = await deps.getCoverData?.(playable) || '';
+      let attemptedQuality = selectedQuality;
+      let finalError;
+      for (let index = 0; index < qualityCandidates.length; index += 1) {
+        attemptedQuality = qualityCandidates[index];
+        try {
+          deps.update(jobId, {
+            quality: attemptedQuality,
+            phase: index ? `\u5207\u6362\u5230${deps.qualityLabels[attemptedQuality] || attemptedQuality}` : '\u6b63\u5728\u4e0b\u8f7d',
+          });
+          deps.log('quality-candidate-start', {
+            jobId,
+            candidate: attemptedQuality,
+            index: index + 1,
+            total: qualityCandidates.length,
+            available: availableQualities,
+          });
+          await deps.cache.prepare(playable, row, attemptedQuality);
+          deps.log('restore-start', {
+            jobId,
+            trackId: playable.id || playable.track?.id || '',
+            quality: attemptedQuality,
+            outputDir: deps.state.directory,
+          });
+          const result = await deps.bridge.restore({
+            jobId,
+            trackId: playable.id || playable.track?.id || '',
+            quality: attemptedQuality,
+            outputDir: deps.state.directory,
+            title,
+            artist,
+            album,
+            lyricsEnabled: deps.state.lyricsDownload,
+            lyricsText,
+            coverData,
+            outputFormat: deps.state.outputFormat,
+            waitMs: index < qualityCandidates.length - 1 ? 20000 : 120000,
+            emitWaiting: index === qualityCandidates.length - 1,
+          });
+          deps.log('restore-finished', {
+            jobId,
+            trackId: playable.id || playable.track?.id || '',
+            chunkId: result.chunkId || '',
+            quality: attemptedQuality,
+            output: result.output || '',
+          });
+          deps.update(jobId, {
+            status: 'completed',
+            progress: 100,
+            phase: '\u4e0b\u8f7d\u5b8c\u6210',
+            chunkId: result.chunkId || '',
+            output: result.output || '',
+            validated: result.validated === true,
+          });
+          deps.notify(`\u4e0b\u8f7d\u5b8c\u6210\uff1a${result.output || title}`, true);
+          return;
+        } catch (error) {
+          const waiting = error?.waiting === true || String(error?.message || '').includes('\u7f13\u5b58');
+          const nextQuality = qualityCandidates[index + 1];
+          if (waiting && nextQuality) {
+            deps.log('quality-candidate-miss', {
+              jobId,
+              failed: attemptedQuality,
+              next: nextQuality,
+              message: error?.message || String(error),
+            });
+            deps.update(jobId, {
+              status: 'downloading',
+              progress: 0,
+              phase: `\u672a\u627e\u5230${deps.qualityLabels[attemptedQuality] || attemptedQuality}\uff0c\u964d\u7ea7\u67e5\u627e${deps.qualityLabels[nextQuality] || nextQuality}`,
+              error: '',
+            });
+            continue;
+          }
+          finalError = error;
+          break;
+        }
+      }
+      if (finalError) {
+        const waiting = finalError?.waiting === true || String(finalError?.message || '').includes('\u7f13\u5b58');
         deps.update(jobId, {
           status: waiting ? 'waiting' : 'failed',
           progress: waiting ? 0 : 100,
           phase: waiting ? '\u7b49\u5f85\u7f13\u5b58' : '\u4e0b\u8f7d\u5931\u8d25',
-          error: error?.message || String(error),
+          error: finalError?.message || String(finalError),
         });
         deps.log('download-error', {
           jobId,
-          message: error?.message || String(error),
+          message: finalError?.message || String(finalError),
           playable: deps.summarize(playable),
-          quality: selectedQuality,
+          quality: attemptedQuality,
         });
-        deps.notify(waiting ? `\u7b49\u5f85\u6c7d\u6c34\u751f\u6210\u7f13\u5b58\uff1a${title}` : `\u4e0b\u8f7d\u5931\u8d25\uff1a${error?.message || String(error)}`);
+        deps.notify(waiting ? `\u7b49\u5f85\u6c7d\u6c34\u751f\u6210\u7f13\u5b58\uff1a${title}` : `\u4e0b\u8f7d\u5931\u8d25\uff1a${finalError?.message || String(finalError)}`);
       }
     },
   }.execute();

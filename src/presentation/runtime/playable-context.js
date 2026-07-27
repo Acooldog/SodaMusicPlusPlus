@@ -14,12 +14,14 @@
 
   function playableFromRow(row) {
     if (!row) return undefined;
+    const identified = playableFromAttributes(row);
     const name = rowColumnText(row, 'track');
     if (!name) return undefined;
     const artist = rowColumnText(row, 'artist');
     const album = rowColumnText(row, 'album');
     return {
-      id: '',
+      id: identified?.id || '',
+      vid: identified?.vid || identified?.id || '',
       media_type: 'track',
       name,
       artists: artist ? [{ name: artist }] : [],

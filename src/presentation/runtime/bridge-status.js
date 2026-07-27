@@ -242,6 +242,32 @@
     showPluginToast('\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u91cd\u542f\u5931\u8d25');
   }
 
+  function requestNativeQuality(quality) {
+    const transport = window.transportPort;
+    const normalizedQuality = String(quality || '').trim();
+    if (!transport || typeof transport.sendTransport !== 'function' || !normalizedQuality) {
+      debugLog('native-quality-unavailable', { quality: normalizedQuality, reason: 'transport-or-quality-missing' });
+      return false;
+    }
+    const requestId = `soda-plugin-quality-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    try {
+      transport.sendTransport({
+        type: 'method.invoke',
+        fromWorkerId: 'rendererMain',
+        toServiceId: 'playerProxy',
+        methodName: 'setQuality',
+        requestId,
+        arguments: [normalizedQuality],
+        callbacks: {},
+      });
+      debugLog('native-quality-request', { requestId, quality: normalizedQuality });
+      return true;
+    } catch (error) {
+      debugLog('native-quality-error', { requestId, quality: normalizedQuality, message: error?.message || String(error) });
+      return false;
+    }
+  }
+
   function firstExisting(runtime, paths) {
     return paths.find(candidate => candidate && runtime.fs.existsSync(candidate));
   }

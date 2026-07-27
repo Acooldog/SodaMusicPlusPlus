@@ -205,6 +205,9 @@
   margin: 0;
   overflow: visible;
   text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-size: var(--soda-plugin-lyrics-stage-size, 30px);
   text-align: center;
   transition: opacity 220ms ease, transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);

@@ -17,6 +17,12 @@ function normalizeOutputFormat(value) {
   return ['source', 'm4a', 'mp3', 'flac', 'wav', 'ogg'].includes(key) ? key : 'source';
 }
 
+function normalizeWaitMs(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 120000;
+  return Math.max(5000, Math.min(120000, Math.round(numeric)));
+}
+
 function normalizeMetadataText(value) {
   return String(value || '')
     .replace(/\s+/g, ' ')
@@ -46,6 +52,8 @@ function normalizeRestoreInput(input) {
     ? input.lyricsText.slice(0, 1024 * 1024).trim()
     : '';
   const outputFormat = normalizeOutputFormat(input.outputFormat);
+  const waitMs = normalizeWaitMs(input.waitMs);
+  const emitWaiting = input.emitWaiting !== false;
   const coverData = typeof input.coverData === 'string' && input.coverData.startsWith('data:image/')
     ? input.coverData.slice(0, 8 * 1024 * 1024)
     : '';
@@ -66,13 +74,20 @@ function normalizeRestoreInput(input) {
     lyricsEnabled,
     lyricsText,
     outputFormat,
+    waitMs,
+    emitWaiting,
     coverData,
   };
 }
 
 function friendlyRestoreError(message, quality = '') {
   if (String(message).includes('No matching resourceId or chunkId')) {
-    const label = quality === 'lossless' ? '\u65e0\u635f\u97f3\u8d28' : quality;
+    const labelMap = {
+      hi_res: '\u5f55\u97f3\u5ba4\u97f3\u8d28',
+      lossless: '\u65e0\u635f\u97f3\u8d28',
+      spatial: '\u8d85\u6e05\u5168\u666f\u58f0',
+    };
+    const label = labelMap[quality] || quality;
     return label
       ? `\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7684${label}\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId`
       : '\u6c7d\u6c34\u5c1a\u672a\u751f\u6210\u5f53\u524d\u6b4c\u66f2\u7f13\u5b58\uff0c\u672a\u627e\u5230\u5bf9\u5e94\u7684 chunkId';

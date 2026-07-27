@@ -81,12 +81,14 @@ export function createDownloadController(deps) {
     if (!page) return;
     sidebarView.setActive(true);
     listView.openPage();
+    deps.onPageOpen?.();
   }
 
   function closePage() {
     deps.document.body.classList.remove('soda-plugin-download-page-open');
     sidebarView.setActive(false);
     listView.closePage();
+    deps.onPageClose?.();
   }
 
   function mount() {
