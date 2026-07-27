@@ -120,6 +120,13 @@
       }
       visualLyricsStageText = lyricWindow.activeText;
       visualLyricsStageStartedAt = now;
+      const activeLine = visualLyricsStageLines[2];
+      if (activeLine) {
+        activeLine.classList.remove('soda-plugin-mineradio-reference-line-enter');
+        void activeLine.offsetWidth;
+        activeLine.classList.add('soda-plugin-mineradio-reference-line-enter');
+        window.setTimeout(() => activeLine.classList.remove('soda-plugin-mineradio-reference-line-enter'), 900);
+      }
     }
     const lineHeight = Math.max(28, Math.min(76, rect.height * 0.19));
     const beat = Math.max(0, Math.min(1.2, audioState.beat || 0));
@@ -141,7 +148,6 @@
       line.style.opacity = String(visibility);
       line.style.transform = `translate3d(0, calc(-50% + ${Math.round(distance * lineHeight + bob)}px), 0) scale(${scale.toFixed(3)})`;
       line.style.setProperty('--soda-plugin-mineradio-line-progress', `${(sweep * 100).toFixed(2)}%`);
-      line.classList.toggle('soda-plugin-mineradio-reference-line-enter', distance === 0 && Boolean(entry.text));
     });
   }
 
