@@ -179,7 +179,10 @@ export function createDownloadListView(deps, getDownloads) {
       const image = deps.document.createElement('img');
       image.className = 'soda-plugin-download-cover';
       image.alt = '';
-      const cover = deps.coverUrl({ cover_url: record.cover });
+      const cover = String(record.coverData || '').startsWith('data:image/')
+        ? record.coverData
+        : (typeof record.cover === 'string' && /^(?:https?|file|app):\/\//i.test(record.cover)
+          ? record.cover : deps.coverUrl({ cover_url: record.cover }));
       if (cover) image.src = cover;
       image.hidden = !cover;
       const info = deps.document.createElement('div');

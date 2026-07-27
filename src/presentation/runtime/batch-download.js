@@ -21,7 +21,14 @@
 
   function locatePlaylistContext() {
     if (!state.enabled) return undefined;
+    if (document.body.classList.contains('soda-plugin-download-page-open')) return undefined;
     const heading = [...document.querySelectorAll('button, .button, [role="button"]')]
+      .filter(node => {
+        const rect = node.getBoundingClientRect();
+        const style = window.getComputedStyle(node);
+        return rect.width > 0 && rect.height > 0
+          && style.display !== 'none' && style.visibility !== 'hidden';
+      })
       .find(node => /^播放全部/.test(String(node.textContent || '').trim()));
     if (!heading) return undefined;
     const navigation = activeNavigationText();
@@ -114,8 +121,12 @@
   }
 
   function createBatchButton(anchor) {
-    if (!anchor) return clearBatchControls();
-    if (batchDownloadButton && batchDownloadButton.isConnected && batchDownloadAnchor === anchor) return;
+    const fallbackParent = batchContext?.heading?.parentElement;
+    const insertionParent = anchor?.parentElement || fallbackParent;
+    const insertionReference = anchor?.parentElement ? anchor : undefined;
+    if (!insertionParent) return clearBatchControls();
+    const anchorKey = anchor || insertionParent;
+    if (batchDownloadButton && batchDownloadButton.isConnected && batchDownloadAnchor === anchorKey) return;
     batchDownloadButton?.remove();
     const button = document.createElement('button');
     button.type = 'button';
@@ -143,9 +154,10 @@
       });
       syncBatchDownloadControls();
     });
-    anchor.parentElement?.insertBefore(button, anchor);
+    if (insertionReference) insertionParent.insertBefore(button, insertionReference);
+    else insertionParent.appendChild(button);
     batchDownloadButton = button;
-    batchDownloadAnchor = anchor;
+    batchDownloadAnchor = anchorKey;
   }
 
   function syncBatchDownloadControls() {

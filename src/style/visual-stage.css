@@ -216,7 +216,28 @@
   font-size: var(--soda-plugin-lyrics-stage-size, 30px);
   text-align: center;
   line-height: 1.12;
-  transition: opacity 220ms ease, transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: opacity 180ms ease;
+}
+
+.soda-plugin-lyrics-stage-line-content {
+  display: inline-block;
+  max-width: 100%;
+  background: inherit;
+  background-position: inherit;
+  background-size: inherit;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: inherit;
+  text-shadow: inherit;
+  will-change: transform, opacity, filter;
+}
+
+.soda-plugin-lyrics-stage-line.soda-plugin-mineradio-reference-line-enter .soda-plugin-lyrics-stage-line-content {
+  animation: soda-plugin-mineradio-lyric-in 720ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+.soda-plugin-lyrics-stage-line.soda-plugin-mineradio-reference-line-enter {
+  animation: none;
 }
 
 .soda-plugin-lyrics-stage-line[data-soda-plugin-lyrics-stage-active="false"] {
@@ -252,8 +273,8 @@
   box-sizing: border-box;
   border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.34), 0 0 24px rgba(156, 255, 223, 0.2);
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.24);
   cursor: move;
   pointer-events: auto !important;
   touch-action: none;

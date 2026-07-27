@@ -63,6 +63,7 @@ export function createDownloadApplicationService(deps) {
       deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
       let lyricsText = '';
       const coverData = await deps.getCoverData?.(playable, row) || '';
+      if (coverData) deps.update(jobId, { coverData });
       let attemptedQuality = selectedQuality;
       let finalError;
       for (let index = 0; index < qualityCandidates.length; index += 1) {

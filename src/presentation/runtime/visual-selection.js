@@ -187,7 +187,10 @@
       beginVisualSelectionDrag(event);
       return;
     }
-    if (!visualFullscreenTarget) return;
+    if (!visualFullscreenTarget) {
+      clearVisualSelection();
+      return;
+    }
     const x = event.clientX;
     const y = event.clientY;
     if (visualFullscreenReferenceCoverRect

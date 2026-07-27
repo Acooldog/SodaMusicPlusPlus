@@ -25,8 +25,11 @@
 }
 
 .soda-plugin-download-page {
-  position: absolute;
-  inset: 0;
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
   z-index: 2147483001;
   overflow-y: auto;
   box-sizing: border-box;
@@ -100,6 +103,11 @@ body.soda-plugin-download-page-open .soda-plugin-lyrics-stage-surface,
 body.soda-plugin-download-page-open .soda-plugin-mineradio-fullscreen-surface,
 body.soda-plugin-download-page-open [data-soda-plugin-visual-fullscreen],
 body.soda-plugin-download-page-open .soda-plugin-visual-selection-box {
+  display: none !important;
+}
+
+body.soda-plugin-download-page-open [data-soda-plugin-batch-checkbox],
+body.soda-plugin-download-page-open [data-soda-plugin-batch-download] {
   display: none !important;
 }
 

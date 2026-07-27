@@ -141,6 +141,10 @@
     const slotHeight = Math.max(48, Math.min(132, lineHeight * 1.8));
     const beat = Math.max(0, Math.min(1.2, audioState.beat || 0));
     const pulse = Math.max(0, Math.min(1.2, audioState.pulse || 0));
+    const rhythmTarget = beat * 18 + pulse * 6;
+    visualLyricsStageRhythmVelocity += (rhythmTarget - visualLyricsStageRhythmOffset) * 0.16;
+    visualLyricsStageRhythmVelocity *= 0.82;
+    visualLyricsStageRhythmOffset += visualLyricsStageRhythmVelocity;
     const time = now * 0.001;
     const sweep = Math.max(0, Math.min(1, (now - visualLyricsStageStartedAt) / 2200));
     lyricWindow.lines.forEach((entry, index) => {
@@ -148,7 +152,7 @@
       const distance = entry.offset;
       const visibility = entry.text ? (distance === 0 ? 1 : Math.max(0.12, 0.52 - Math.abs(distance) * 0.14)) : 0;
       const bob = distance === 0
-        ? Math.sin(time * 1.8) * (3 + beat * 16) - beat * 16
+        ? Math.sin(time * 1.8) * 2.5 - visualLyricsStageRhythmOffset
         : Math.sin(time * 0.9 + index) * 1.2;
       const scale = distance === 0 ? 1 + beat * 0.09 + pulse * 0.04 : 0.78 + (2 - Math.abs(distance)) * 0.07;
       const content = line.querySelector('.soda-plugin-lyrics-stage-line-content');
@@ -194,6 +198,8 @@
     visualLyricsStageLines = [];
     visualLyricsStageText = '';
     visualLyricsStageStartedAt = 0;
+    visualLyricsStageRhythmOffset = 0;
+    visualLyricsStageRhythmVelocity = 0;
   }
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {
