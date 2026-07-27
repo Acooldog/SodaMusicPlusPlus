@@ -153,10 +153,6 @@
   let visualLyricsStageExitLine;
   let visualLyricsStageText = '';
   let visualLyricsStageStartedAt = 0;
-  let visualLyricsStageRhythmOffset = 0;
-  let visualLyricsStageRhythmVelocity = 0;
-  let visualLyricsStageWindowAt = 0;
-  let visualLyricsStageWindowCache;
   let visualLyricsStageFrame;
   let visualNoLyricsActive = false;
   let visualNoLyricsCandidateSince;

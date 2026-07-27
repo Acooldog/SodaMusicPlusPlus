@@ -57,11 +57,6 @@
   }
 
   function visualLyricWindow(host) {
-    const now = performance.now();
-    if (visualLyricsStageWindowCache?.host === host
-      && now - visualLyricsStageWindowAt < 96) {
-      return visualLyricsStageWindowCache;
-    }
     const active = findActiveVisualLyric(host);
     const knownActiveText = cleanVisualLyricText(active?.textContent);
     const entries = visualLyricCandidates(host);
@@ -82,9 +77,7 @@
       offset,
       text: entries[activeIndex + offset]?.text || (offset === 0 ? activeText : ''),
     }));
-    visualLyricsStageWindowAt = now;
-    visualLyricsStageWindowCache = { host, activeText, lines, entries };
-    return visualLyricsStageWindowCache;
+    return { activeText, lines, entries };
   }
 
   function hasRenderableVisualLyrics(host) {
@@ -148,12 +141,6 @@
     const slotHeight = Math.max(48, Math.min(132, lineHeight * 1.8));
     const beat = Math.max(0, Math.min(1.2, audioState.beat || 0));
     const pulse = Math.max(0, Math.min(1.2, audioState.pulse || 0));
-    // Keep the original Mineradio beat range while filtering only the offset.
-    // The larger experimental target made the fixed lyric slots visibly jump.
-    const rhythmTarget = beat * 8 + pulse * 2;
-    visualLyricsStageRhythmVelocity += (rhythmTarget - visualLyricsStageRhythmOffset) * 0.16;
-    visualLyricsStageRhythmVelocity *= 0.82;
-    visualLyricsStageRhythmOffset += visualLyricsStageRhythmVelocity;
     const time = now * 0.001;
     const sweep = Math.max(0, Math.min(1, (now - visualLyricsStageStartedAt) / 2200));
     lyricWindow.lines.forEach((entry, index) => {
@@ -161,7 +148,7 @@
       const distance = entry.offset;
       const visibility = entry.text ? (distance === 0 ? 1 : Math.max(0.12, 0.52 - Math.abs(distance) * 0.14)) : 0;
       const bob = distance === 0
-        ? Math.sin(time * 1.8) * (1.5 + beat * 6) - visualLyricsStageRhythmOffset
+        ? Math.sin(time * 1.8) * (1.5 + beat * 6) - beat * 8
         : Math.sin(time * 0.9 + index) * 1.2;
       const scale = distance === 0 ? 1 + beat * 0.045 + pulse * 0.02 : 0.78 + (2 - Math.abs(distance)) * 0.07;
       const content = line.querySelector('.soda-plugin-lyrics-stage-line-content');
@@ -207,10 +194,6 @@
     visualLyricsStageLines = [];
     visualLyricsStageText = '';
     visualLyricsStageStartedAt = 0;
-    visualLyricsStageRhythmOffset = 0;
-    visualLyricsStageRhythmVelocity = 0;
-    visualLyricsStageWindowAt = 0;
-    visualLyricsStageWindowCache = undefined;
   }
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {

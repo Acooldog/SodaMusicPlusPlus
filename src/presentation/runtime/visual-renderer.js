@@ -13,14 +13,12 @@
     context.clearRect(0, 0, rect.width, rect.height);
     const audioState = readVisualAudioState(now);
     syncVisualLyricsStage(now, audioState);
-    if (visualNoLyricsActive) updateVisualNoLyricsRhythm(audioState, now);
     const rhythmFrame = createVisualRhythmFrame(audioState);
-    const rhythmEffect = visualPresentationSettings().rhythmEffect;
     for (const particle of visualStageParticles) {
       const localPulse = audioState.playing
         ? (Math.sin(audioState.playbackTime * Math.PI * 4 + particle.phase) + 1) * 0.5
         : 0;
-      const motion = visualRhythmMotion(particle, audioState, rhythmFrame, rhythmEffect);
+      const motion = visualRhythmMotion(particle, audioState, rhythmFrame);
       const driftX = Math.sin(now * 0.0011 + particle.phase) * (0.6 + audioState.level * 1.8);
       const driftY = Math.cos(now * 0.0013 + particle.phase) * (0.4 + localPulse * 1.4);
       const lift = audioState.playing
