@@ -98,7 +98,7 @@ body.soda-plugin-download-page-open .soda-plugin-mineradio-stage,
 body.soda-plugin-download-page-open .soda-plugin-lyrics-stage-surface,
 body.soda-plugin-download-page-open .soda-plugin-mineradio-fullscreen-surface,
 body.soda-plugin-download-page-open [data-soda-plugin-visual-fullscreen],
-body.soda-plugin-download-page-open [data-soda-plugin-visual-selection] {
+body.soda-plugin-download-page-open .soda-plugin-visual-selection-box {
   display: none !important;
 }
 

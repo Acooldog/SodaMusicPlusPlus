@@ -26,7 +26,7 @@ export function createDownloadApplicationService(deps) {
         : [];
       const requestedQuality = deps.normalizeQuality(qualityOverride || deps.state.quality);
       const selectedQuality = availableQualities.length && !availableQualities.includes(requestedQuality)
-        ? deps.fallbackQuality(availableQualities, deps.state.fallbackStrategy)
+        ? (deps.fallbackQuality || deps.bestAvailableQuality)(availableQualities, deps.state.fallbackStrategy)
         : requestedQuality;
       if (selectedQuality !== requestedQuality) {
         deps.log('download-quality-unavailable', {

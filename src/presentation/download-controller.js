@@ -75,6 +75,7 @@ export function createDownloadController(deps) {
 
   function openPage() {
     deps.document.body.classList.add('soda-plugin-download-page-open');
+    deps.document.querySelectorAll('.soda-plugin-visual-selection-box').forEach(node => node.remove());
     sidebarView.mount();
     const page = listView.ensurePage() || listView.getPage() || listView.createPage();
     if (!page) return;
