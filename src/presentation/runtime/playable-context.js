@@ -74,7 +74,7 @@
         name: cleanSongText(identified.name) || fallback?.name || '',
         artists: identified.artists?.length ? identified.artists : fallback?.artists || [],
         album: identified.album || fallback?.album,
-        cover_url: identified.cover_url || fallback?.cover_url,
+        cover_url: fallback?.cover_url || identified.cover_url,
       };
     }
     if (fallback?.name) return fallback;

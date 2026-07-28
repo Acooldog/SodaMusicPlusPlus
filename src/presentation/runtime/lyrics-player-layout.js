@@ -1,5 +1,8 @@
   function lyricsPlayerElements() {
-    return [...document.querySelectorAll('.bottom-player, [class*="bottom-player"]')]
+    const selectors = document.querySelectorAll('.bottom-player').length
+      ? '.bottom-player'
+      : '[class*="bottom-player"]';
+    return [...document.querySelectorAll(selectors)]
       .filter(player => {
         const rect = player.getBoundingClientRect();
         const style = window.getComputedStyle(player);

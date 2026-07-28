@@ -64,7 +64,7 @@
       || (!row && (player?.querySelector('img[src], img[currentSrc]')
         || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')));
     const imageSource = image?.currentSrc || image?.src || '';
-    const source = coverUrl(playable, 1024) || imageSource || '';
+    const source = imageSource || coverUrl(playable, 1024) || '';
     if (!source || source.startsWith('data:image/')) return source;
     try {
       const response = await fetch(source);
