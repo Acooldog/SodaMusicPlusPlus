@@ -43,7 +43,7 @@
       || (!row && (player?.querySelector('img[src], img[currentSrc]')
         || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')));
     const imageSource = image?.currentSrc || image?.src || '';
-    const source = imageSource || coverUrl(playable, 1024) || '';
+    const source = coverUrl(playable, 1024) || imageSource || '';
     if (!source || source.startsWith('data:image/')) return source;
     try {
       const response = await fetch(source);
@@ -90,7 +90,7 @@
     return '';
   }
 
-  function currentLyricsText(playable, row) {
+  function readLyricsTextSnapshot(playable, row) {
     const direct = lyricsTextFromValue(playable);
     if (direct) return direct.slice(0, 1024 * 1024);
     const requestedTitle = cleanSongText(playable?.name || '');
@@ -100,9 +100,7 @@
       || requestedTitle === currentTitle
       || requestedTitle.includes(currentTitle)
       || currentTitle.includes(requestedTitle);
-    const hosts = (currentMatches
-      ? [visibleLyricsHost(), ...document.querySelectorAll('[class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]')]
-      : [])
+    const hosts = [visibleLyricsHost(), ...document.querySelectorAll('[class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]')]
       .filter(host => {
         if (!host || host.closest('.bottom-player, .soda-plugin-lyrics-stage-surface, .soda-plugin-mineradio-fullscreen-surface')) return false;
         const rect = host.getBoundingClientRect();
@@ -118,7 +116,10 @@
       currentMatches,
       hosts: hosts.length,
     });
-    const dom = [...new Set(hosts.flatMap(host => [...host.querySelectorAll('[class*="lyric"], [class*="lyrics"] [class*="line"], [data-testid*="lyric"], .line')])
+    const dom = [...new Set(hosts.flatMap(host => [
+      ...(host.matches?.('[class*="line"], [data-testid*="line"]') ? [host] : []),
+      ...host.querySelectorAll('[class*="lyric"], [class*="lyrics"] [class*="line"], [data-testid*="lyric"], .line'),
+    ])
       .map(node => cleanSongText(node.textContent)).filter(Boolean))].join('\n');
     if (dom) return dom.slice(0, 1024 * 1024);
     const nodes = [row, lastRow, lastMoreButton, document.querySelector('.bottom-player, [class*="bottom-player"]')]
@@ -130,8 +131,13 @@
           const candidate = componentPlayable(node);
           const requestedId = playableIdentity(playable);
           const candidateId = playableIdentity(candidate);
+          const requestedTitleKey = cleanSongText(playable?.name || '').toLowerCase().replace(/[\s\u3000()[\]{}（）【】]/g, '');
+          const candidateTitleKey = cleanSongText(candidate?.name || '').toLowerCase().replace(/[\s\u3000()[\]{}（）【】]/g, '');
           if (row && requestedId && candidateId && requestedId !== candidateId) continue;
-          for (const source of [instance?.props, instance?.setupState, instance?.ctx]) {
+          if (row && requestedTitleKey && candidateTitleKey
+            && !requestedTitleKey.includes(candidateTitleKey)
+            && !candidateTitleKey.includes(requestedTitleKey)) continue;
+          for (const source of [instance?.props, instance?.setupState, instance?.ctx, instance?.data]) {
             const text = lyricsTextFromValue(source);
             if (text) {
               debugLog('lyrics-component-source', {
@@ -148,6 +154,19 @@
         debugLog('lyrics-component-read-error', { message: error?.message || String(error) });
       }
     }
+    return '';
+  }
+
+  async function currentLyricsText(playable, row) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const text = readLyricsTextSnapshot(playable, row);
+      if (text) {
+        if (attempt) debugLog('lyrics-read-retry-success', { title: playable?.name || '', attempt: attempt + 1, length: text.length });
+        return text;
+      }
+      if (attempt < 7) await delay(350);
+    }
+    debugLog('lyrics-read-exhausted', { title: playable?.name || '', row: Boolean(row) });
     return '';
   }
 

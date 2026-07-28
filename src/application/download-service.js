@@ -98,7 +98,7 @@ export function createDownloadApplicationService(deps) {
           const result = await serializeNativeTask(jobId, async () => {
             await deps.cache.prepare(playable, row, attemptedQuality);
             if (!lyricsText) {
-              lyricsText = deps.getLyrics?.(playable, row) || '';
+              lyricsText = await deps.getLyrics?.(playable, row) || '';
               deps.log(lyricsText ? 'lyrics-source' : 'lyrics-missing', {
                 jobId,
                 title,
