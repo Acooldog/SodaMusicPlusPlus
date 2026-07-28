@@ -23,6 +23,7 @@ export const runtimeChunks = Object.freeze([
   './presentation/runtime/plugin-settings.js',
   './presentation/runtime/bridge-status.js',
   './presentation/runtime/restore-dialog.js',
+  './presentation/runtime/native-playback.js',
   './presentation/runtime/download-assets.js',
   './presentation/runtime/playable-inspection.js',
   './presentation/runtime/playable-context.js',

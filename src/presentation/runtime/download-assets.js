@@ -1,4 +1,4 @@
-  async function prepareNativeCache(playable, row, quality) {
+  async function prepareNativeCacheLegacy(playable, row, quality) {
     const startedAt = Date.now();
     debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality });
     const playButton = [...(row?.querySelectorAll(

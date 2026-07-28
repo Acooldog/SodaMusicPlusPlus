@@ -177,16 +177,6 @@
   cursor: pointer;
 }
 
-.soda-plugin-batch-select-cell {
-  display: flex;
-  flex: 0 0 32px;
-  width: 32px;
-  min-width: 32px;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-}
-
 .soda-plugin-batch-download-button {
   min-height: 32px;
   margin-right: 8px;

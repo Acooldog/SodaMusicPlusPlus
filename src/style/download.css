@@ -27,10 +27,11 @@
 .soda-plugin-download-page {
   position: absolute;
   inset: 0;
+  bottom: var(--soda-plugin-native-player-height, 0px);
   z-index: 8;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: var(--topbar-height) 32px 48px;
+  padding: var(--topbar-height) 32px 24px;
   background: #121212;
   color: rgba(255, 255, 255, 0.85);
   font-family: inherit;

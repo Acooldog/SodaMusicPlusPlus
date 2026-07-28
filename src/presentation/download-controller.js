@@ -1,9 +1,11 @@
 import { createDownloadEventStream } from './download-event-stream.js';
 import { createDownloadListView } from './download-list-view.js';
 import { createDownloadSidebarView } from './download-sidebar-view.js';
+import { syncDownloadPageInset } from './download-layout.js';
 
 export function createDownloadController(deps) {
   const ignoredJobs = new Set();
+  let resizeBound = false;
   const getDownloads = () => deps.getDownloads() || [];
   const normalize = value => {
     const numeric = Number(value);
@@ -86,6 +88,7 @@ export function createDownloadController(deps) {
   function openPage() {
     deps.document.body.classList.add('soda-plugin-download-page-open');
     deps.document.querySelectorAll('.soda-plugin-visual-selection-box').forEach(node => node.remove());
+    syncDownloadPageInset(deps.document, deps.window);
     sidebarView.mount();
     const page = listView.ensurePage() || listView.getPage() || listView.createPage();
     if (!page) return;
@@ -98,6 +101,7 @@ export function createDownloadController(deps) {
     deps.document.body.classList.remove('soda-plugin-download-page-open');
     sidebarView.setActive(false);
     listView.closePage();
+    syncDownloadPageInset(deps.document, deps.window);
     deps.onPageClose?.();
   }
 
@@ -128,6 +132,11 @@ export function createDownloadController(deps) {
   function mount() {
     sidebarView.mount();
     eventStream.connect();
+    if (!resizeBound) {
+      resizeBound = true;
+      deps.window.addEventListener('resize', () => syncDownloadPageInset(deps.document, deps.window));
+    }
+    syncDownloadPageInset(deps.document, deps.window);
   }
 
   return {
