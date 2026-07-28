@@ -1,4 +1,5 @@
   function syncVisualStage() {
+    syncLyricsPlayerLayout();
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
     debugLogThrottled('visual-stage-input', {

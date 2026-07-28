@@ -19,18 +19,42 @@
       .map(node => String(node.textContent || '').trim()).join(' ');
   }
 
-  function locatePlaylistContext() {
-    if (!state.enabled) return undefined;
-    if (document.body.classList.contains('soda-plugin-download-page-open')) return undefined;
+  function normalizedNodeText(node) {
+    return String(node?.textContent || '').replace(/\s+/g, '').trim();
+  }
+
+  function findPlayAllHeading() {
+    const matches = node => /^\u64ad\u653e\u5168\u90e8/.test(normalizedNodeText(node));
     const visible = node => {
       const rect = node.getBoundingClientRect();
       const style = window.getComputedStyle(node);
       return rect.width > 0 && rect.height > 0
         && style.display !== 'none' && style.visibility !== 'hidden';
     };
-    const heading = [...document.querySelectorAll('button, .button, [role="button"]')]
-      .filter(visible)
-      .find(node => /^播放全部/.test(String(node.textContent || '').trim()));
+    const candidates = [...document.querySelectorAll(
+      'button, .button, [role="button"], [class], [data-testid], [aria-label]',
+    )].filter(node => matches(node) && visible(node));
+    if (candidates.length) {
+      return candidates.sort((left, right) => normalizedNodeText(left).length - normalizedNodeText(right).length)[0];
+    }
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const parent = walker.currentNode.parentElement;
+      if (!matches(parent)) continue;
+      let node = parent;
+      for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+        if (visible(node) && (node.matches('button, [role="button"], .button') || node.querySelector('.row .col.track'))) {
+          return node;
+        }
+      }
+    }
+    return undefined;
+  }
+
+  function locatePlaylistContext() {
+    if (!state.enabled) return undefined;
+    if (document.body.classList.contains('soda-plugin-download-page-open')) return undefined;
+    const heading = findPlayAllHeading();
     if (!heading) {
       debugLogThrottled('batch-playlist-heading-missing', {
         navigation: activeNavigationText(),
@@ -150,11 +174,20 @@
     button.className = 'soda-plugin-batch-download-button';
     button.setAttribute('data-soda-plugin-batch-download', '');
     button.textContent = '\u6279\u91cf\u4e0b\u8f7d';
-    button.disabled = true;
+    button.setAttribute('aria-disabled', 'true');
     button.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
       const rows = selectedBatchRows();
+      debugLog('batch-download-button-click', {
+        rows: rows.length,
+        contextRows: batchContext?.rows?.length || 0,
+        disabled: button.getAttribute('aria-disabled') === 'true',
+      });
+      if (!rows.length) {
+        showPluginToast('\u8bf7\u5148\u9009\u62e9\u8981\u4e0b\u8f7d\u7684\u6b4c\u66f2');
+        return;
+      }
       let started = 0;
       rows.forEach(row => {
         const playable = playableFromElement(row);
@@ -197,7 +230,6 @@
     createBatchButton(locatePlaylistOverflow(context));
     const selected = selectedBatchRows().length;
     if (batchDownloadButton) {
-      batchDownloadButton.disabled = selected === 0;
       batchDownloadButton.setAttribute('aria-disabled', selected === 0 ? 'true' : 'false');
     }
     debugLogThrottled('batch-controls-sync', {
