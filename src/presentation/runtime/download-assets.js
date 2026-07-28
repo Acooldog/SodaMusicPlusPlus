@@ -1,14 +1,29 @@
   async function prepareNativeCache(playable, row, quality) {
+    const startedAt = Date.now();
     debugLog('native-cache-start', { playable: summarizePlayable(playable), row: describeElement(row), quality });
-    const playButton = row?.querySelector('.index .play-button, .play-button');
+    const playButton = [...(row?.querySelectorAll(
+      '.index .play-button, .index [class*="play"], .track [class*="play"], '
+      + '[aria-label*="播放"], [title*="播放"], .play-button',
+    ) || [])].find(node => {
+      const rect = node.getBoundingClientRect();
+      const style = window.getComputedStyle(node);
+      return rect.width > 0 && rect.height > 0
+        && style.display !== 'none'
+        && style.visibility !== 'hidden'
+        && !node.matches('[data-soda-plugin-batch-checkbox]');
+    });
     const expectedTitle = cleanSongText(playable.name);
     const currentBefore = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
     const currentTitle = String(currentBefore?.name || '').trim().replace(/\s+/g, ' ');
     if (playButton && currentTitle !== expectedTitle) {
-      debugLog('native-play-click', { button: describeElement(playButton) });
+      debugLog('native-play-click', {
+        button: describeElement(playButton),
+        expectedTitle,
+        currentTitle,
+      });
       playButton.click();
     } else if (!playButton && row) {
-      debugLog('native-play-button-missing', { row: describeElement(row) });
+      debugLog('native-play-row-click', { row: describeElement(row), expectedTitle, currentTitle });
       row.click();
     }
     let playerConfirmed = currentTitle === expectedTitle && Boolean(expectedTitle);
@@ -35,6 +50,12 @@
     requestNativeCacheResume(playable);
     debugLog('native-cache-quality-result', { trackId: playable.id, quality, selected: true, mode: 'native-player-set-quality' });
     await delay(1500);
+    debugLog('native-cache-ready', {
+      title: expectedTitle,
+      quality,
+      elapsedMs: Date.now() - startedAt,
+      playerConfirmed,
+    });
   }
 
   async function getCoverData(playable, row) {

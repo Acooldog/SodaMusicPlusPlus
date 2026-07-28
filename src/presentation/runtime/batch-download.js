@@ -2,7 +2,6 @@
   let batchDownloadAnchor;
   let batchSelectAll;
   let batchContext;
-  let batchTaskTail = Promise.resolve();
 
   function clearBatchControls() {
     batchDownloadButton?.remove();
@@ -124,6 +123,10 @@
       checkbox.setAttribute('aria-label', '\u9009\u62e9\u6b4c\u66f2');
       checkbox.addEventListener('click', event => {
         event.stopPropagation();
+        debugLog('batch-checkbox-change', {
+          checked: checkbox.checked,
+          row: describeElement(row),
+        });
         syncBatchDownloadControls();
       });
     }
@@ -210,7 +213,9 @@
       }
       let started = 0;
       rows.forEach(row => {
-        const playable = playableFromElement(row);
+        const playable = typeof playableFromBatchRow === 'function'
+          ? playableFromBatchRow(row)
+          : playableFromElement(row);
         if (!playable) {
           debugLog('batch-row-unidentified-on-click', { row: describeElement(row) });
           return;
@@ -223,8 +228,7 @@
         const quality = state.batchMode === 'highest'
           ? bestAvailableAudioQuality(available) || state.quality
           : state.quality;
-        const queued = batchTaskTail.then(() => startDownload(playable, row, { qualityOverride: quality }));
-        batchTaskTail = queued.catch(error => {
+        Promise.resolve(startDownload(playable, row, { qualityOverride: quality })).catch(error => {
           debugLog('batch-download-error', { title: playable.name || '', message: error?.message || String(error) });
         });
         debugLog('batch-download-queued', { title: playable.name || '', quality });
@@ -233,6 +237,10 @@
         if (checkbox) checkbox.checked = false;
       });
       if (!started && rows.length) showPluginToast('\u672a\u80fd\u8bc6\u5f53\u524d\u6b4c\u66f2');
+      if (started) {
+        showPluginToast(`\u5df2\u52a0\u5165\u6279\u91cf\u4e0b\u8f7d\uff1a${started}\u9996`, true);
+        debugLog('batch-download-enqueue-summary', { started, selected: rows.length });
+      }
       syncBatchDownloadControls();
     });
     if (anchor === context.heading) {
@@ -254,6 +262,7 @@
     createBatchButton(locatePlaylistOverflow(context) || context.heading, context);
     const selected = selectedBatchRows().length;
     if (batchDownloadButton) {
+      batchDownloadButton.disabled = selected === 0;
       batchDownloadButton.setAttribute('aria-disabled', selected === 0 ? 'true' : 'false');
     }
     debugLogThrottled('batch-controls-sync', {
