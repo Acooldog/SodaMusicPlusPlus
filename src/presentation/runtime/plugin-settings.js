@@ -60,6 +60,14 @@
     return section;
   }
 
+  function ensurePluginVersionRow(section) {
+    if (!section || section.querySelector(`[${rowMarker}="version"]`)) return;
+    const card = section.querySelector('.soda-plugin-settings-card');
+    if (!card) return;
+    card.appendChild(createRow('version', '\u7248\u672c\u53f7', version));
+    debugLog('plugin-version-row-added', { version });
+  }
+
   function createPluginPlayerSection() {
     const section = scopedElement('div', settingScope, 'menu-item');
     section.setAttribute(sectionMarker, '');

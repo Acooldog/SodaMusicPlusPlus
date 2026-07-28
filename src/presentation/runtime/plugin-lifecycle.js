@@ -23,6 +23,7 @@
     if (!downloadSection.isConnected) ui.menu.appendChild(downloadSection);
     if (!playerSection.isConnected) ui.menu.appendChild(playerSection);
     if (!authorSection.isConnected) ui.menu.appendChild(authorSection);
+    ensurePluginVersionRow(downloadSection);
 
     const navEntries = [
       ['plugin', '\u63d2\u4ef6', downloadSection],
@@ -48,6 +49,7 @@
     bindSettingsRows(downloadSection);
     bindSettingsRows(playerSection);
     bindAuthorSettingsRows(authorSection);
+    updateSettingValues(downloadSection);
     updateSettingValues(playerSection);
     if (!bridgeStatusTimer) {
       refreshBridgeStatus(downloadSection);
