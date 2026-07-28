@@ -47,6 +47,23 @@ function packageRoot(asarPath) {
     : path.dirname(asarPath);
 }
 
+function resolveActiveVersionRoot(root) {
+  const versionRoots = fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => path.join(root, entry.name));
+  for (const versionRoot of versionRoots) {
+    const configPath = path.join(versionRoot, 'launcher_config.json');
+    if (!fs.existsSync(configPath)) continue;
+    try {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      if (path.basename(versionRoot) === String(config.cur_path || '').trim()) return versionRoot;
+    } catch {
+      continue;
+    }
+  }
+  return packageRoot(chooseAsar(root));
+}
+
 async function install(sodaRoot) {
   const asarPath = chooseAsar(sodaRoot);
   if (!asarPath) throw new Error('未找到汽水音乐 main.asar');
@@ -59,7 +76,7 @@ async function install(sodaRoot) {
     fs.mkdirSync(assets, { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'soda-plugin-poc.js'), path.join(assets, 'soda-plugin-poc.js'));
     fs.copyFileSync(path.join(__dirname, 'soda-plugin-poc.css'), path.join(assets, 'soda-plugin-poc.css'));
-    const versionRoot = packageRoot(asarPath);
+    const versionRoot = resolveActiveVersionRoot(sodaRoot);
     for (const file of fs.readdirSync(__dirname).filter(name => name.startsWith('soda-plugin-'))) {
       fs.copyFileSync(path.join(__dirname, file), path.join(versionRoot, file));
     }
@@ -71,7 +88,12 @@ async function install(sodaRoot) {
       const target = path.join(pluginRoot, file);
       fs.cpSync(source, target, { recursive: true, force: true });
     }
-    fs.writeFileSync(path.join(pluginRoot, 'install-manifest.json'), JSON.stringify({ asarPath, backup, versionRoot }, null, 2));
+    fs.writeFileSync(path.join(pluginRoot, 'install-manifest.json'), JSON.stringify({
+      asarPath,
+      backup,
+      versionRoot,
+      appPath: path.join(versionRoot, 'resources', 'app.asar'),
+    }, null, 2));
     console.log(`已安装到: ${sodaRoot}`);
   } finally {
     fs.rmSync(temp, { recursive: true, force: true });
