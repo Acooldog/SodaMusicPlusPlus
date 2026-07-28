@@ -59,6 +59,7 @@
     if (visualSelectionBound) return;
     visualSelectionBound = true;
     document.addEventListener('pointerdown', handleVisualSelectionPointerDown, true);
+    document.addEventListener('dblclick', handleVisualLyricsDoubleClick, true);
     window.addEventListener('pointermove', handleVisualSelectionPointerMove);
     window.addEventListener('pointerup', handleVisualSelectionPointerUp);
     window.addEventListener('pointercancel', handleVisualSelectionPointerUp);

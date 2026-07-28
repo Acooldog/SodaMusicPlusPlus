@@ -111,10 +111,12 @@
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
     resizeVisualStage();
-    const domSource = coverElement.currentSrc || coverElement.src || '';
     const playableSource = lastPlayable ? coverUrl(lastPlayable, 640) : '';
-    const source = domSource || playableSource;
-    const domImageReady = coverElement.tagName === 'IMG'
+    const domSource = coverElement.currentSrc || coverElement.src || '';
+    const source = playableSource || domSource;
+    const canReuseDomImage = source === domSource;
+    const domImageReady = canReuseDomImage
+      && coverElement.tagName === 'IMG'
       && coverElement.complete
       && Boolean(coverElement.naturalWidth || coverElement.width);
     debugLogThrottled('visual-cover-source-resolve', {
@@ -147,7 +149,11 @@
         };
         image.onerror = () => {
           if (visualStageImageSource !== source) return;
-          if (domImageReady) {
+          const fallbackReady = source === domSource
+            && coverElement.tagName === 'IMG'
+            && coverElement.complete
+            && Boolean(coverElement.naturalWidth || coverElement.width);
+          if (fallbackReady) {
             visualStageImage = coverElement;
             buildCoverParticles(coverElement);
             debugLog('visual-cover-dom-fallback', { source, domSource });
