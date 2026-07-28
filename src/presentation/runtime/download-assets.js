@@ -42,21 +42,39 @@
     const image = row?.querySelector('img[src], img[currentSrc]')
       || (!row && (player?.querySelector('img[src], img[currentSrc]')
         || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')));
-    const source = coverUrl(playable, 1024) || image?.currentSrc || image?.src || '';
+    const imageSource = image?.currentSrc || image?.src || '';
+    const source = imageSource || coverUrl(playable, 1024) || '';
     if (!source || source.startsWith('data:image/')) return source;
     try {
       const response = await fetch(source);
-      if (!response.ok) return '';
-      const buffer = new Uint8Array(await response.arrayBuffer());
-      let binary = '';
-      for (let offset = 0; offset < buffer.length; offset += 8192) {
-        binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
+      if (response.ok) {
+        const buffer = new Uint8Array(await response.arrayBuffer());
+        let binary = '';
+        for (let offset = 0; offset < buffer.length; offset += 8192) {
+          binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
+        }
+        const data = `data:${response.headers.get('content-type') || 'image/jpeg'};base64,${btoa(binary)}`;
+        debugLog('cover-source', { source, from: imageSource ? 'row-or-player' : 'playable', length: data.length });
+        return data;
       }
-      return `data:${response.headers.get('content-type') || 'image/jpeg'};base64,${btoa(binary)}`;
     } catch (error) {
-      debugLog('cover-read-error', { message: error?.message || String(error) });
-      return '';
+      debugLog('cover-read-error', { source, message: error?.message || String(error) });
     }
+    if (image?.complete && image.naturalWidth && image.naturalHeight) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        canvas.getContext('2d').drawImage(image, 0, 0);
+        const data = canvas.toDataURL('image/jpeg', 0.92);
+        debugLog('cover-source', { source, from: 'canvas', length: data.length });
+        return data;
+      } catch (error) {
+        debugLog('cover-canvas-read-error', { source, message: error?.message || String(error) });
+      }
+    }
+    debugLog('cover-missing', { source, playable: summarizePlayable(playable), row: describeElement(row) });
+    return '';
   }
 
   function lyricsTextFromValue(value, seen = new Set(), depth = 0) {
@@ -75,10 +93,31 @@
   function currentLyricsText(playable, row) {
     const direct = lyricsTextFromValue(playable);
     if (direct) return direct.slice(0, 1024 * 1024);
-    const hosts = (row
-      ? []
-      : [visibleLyricsHost(), ...document.querySelectorAll('[class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]')])
-      .filter(host => host && !host.closest('.bottom-player, .soda-plugin-lyrics-stage-surface, .soda-plugin-mineradio-fullscreen-surface'));
+    const requestedTitle = cleanSongText(playable?.name || '');
+    const current = playableFromPlayer(document.querySelector('.bottom-player, [class*="bottom-player"]'));
+    const currentTitle = cleanSongText(current?.name || '');
+    const currentMatches = !row || !requestedTitle || !currentTitle
+      || requestedTitle === currentTitle
+      || requestedTitle.includes(currentTitle)
+      || currentTitle.includes(requestedTitle);
+    const hosts = (currentMatches
+      ? [visibleLyricsHost(), ...document.querySelectorAll('[class*="lyric"], [class*="lyrics"], [data-testid*="lyric"]')]
+      : [])
+      .filter(host => {
+        if (!host || host.closest('.bottom-player, .soda-plugin-lyrics-stage-surface, .soda-plugin-mineradio-fullscreen-surface')) return false;
+        const rect = host.getBoundingClientRect();
+        const style = window.getComputedStyle(host);
+        return rect.width > 0 && rect.height > 0
+          && style.display !== 'none'
+          && style.visibility !== 'hidden';
+      });
+    debugLog('lyrics-read-start', {
+      title: requestedTitle,
+      currentTitle,
+      row: Boolean(row),
+      currentMatches,
+      hosts: hosts.length,
+    });
     const dom = [...new Set(hosts.flatMap(host => [...host.querySelectorAll('[class*="lyric"], [class*="lyrics"] [class*="line"], [data-testid*="lyric"], .line')])
       .map(node => cleanSongText(node.textContent)).filter(Boolean))].join('\n');
     if (dom) return dom.slice(0, 1024 * 1024);

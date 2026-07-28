@@ -12,6 +12,12 @@
       .trim();
   }
 
+  function rowCoverSource(row) {
+    const image = row?.querySelector('img[src], img[currentSrc]');
+    const source = image?.currentSrc || image?.src || '';
+    return source ? { urls: [source] } : undefined;
+  }
+
   function playableFromRow(row) {
     if (!row) return undefined;
     const identified = playableFromAttributes(row);
@@ -26,13 +32,16 @@
       name,
       artists: artist ? [{ name: artist }] : [],
       album: album ? { name: album } : undefined,
+      cover_url: identified?.cover_url || rowCoverSource(row),
     };
   }
 
   function playableFromBatchRow(row) {
     if (!row) return undefined;
+    const fallback = playableFromRow(row);
     const rowAttributePlayable = playableFromAttributes(row);
     const expectedId = playableIdentity(rowAttributePlayable);
+    const expectedName = cleanSongText(fallback?.name || '');
     const candidates = [componentPlayable(row), rowAttributePlayable];
     [...row.querySelectorAll('button, [role="button"], [data-track-id], [data-playable-id]')]
       .slice(0, 16)
@@ -42,6 +51,13 @@
     const identified = candidates
       .filter(candidate => candidate && playableIdentity(candidate) && cleanSongText(candidate.name))
       .filter(candidate => !expectedId || playableIdentity(candidate) === expectedId)
+      .filter(candidate => {
+        if (!expectedName) return true;
+        const candidateName = cleanSongText(candidate.name);
+        return candidateName === expectedName
+          || candidateName.includes(expectedName)
+          || expectedName.includes(candidateName);
+      })
       .sort((left, right) => {
         const score = candidate => (
           (Array.isArray(candidate.bit_rates) ? 4 : 0)
@@ -52,9 +68,16 @@
         );
         return score(right) - score(left);
       })[0];
-    if (identified) return identified;
-    const fallback = playableFromRow(row);
-    if (fallback?.id) return fallback;
+    if (identified) {
+      return {
+        ...identified,
+        name: cleanSongText(identified.name) || fallback?.name || '',
+        artists: identified.artists?.length ? identified.artists : fallback?.artists || [],
+        album: identified.album || fallback?.album,
+        cover_url: identified.cover_url || fallback?.cover_url,
+      };
+    }
+    if (fallback?.name) return fallback;
     debugLog('batch-row-unidentified', {
       row: describeElement(row),
       vue: vueSnapshot(row),

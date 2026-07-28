@@ -1,6 +1,8 @@
   function coverUrl(playable, requestedSize = 96) {
     const info = playable?.cover_url;
     if (!info) return '';
+    if (typeof info === 'string') return info;
+    if (info.url) return String(info.url);
     if (!info.uri) return info.urls?.[0] || '';
     const size = Math.max(96, Math.min(1024, Number(requestedSize) || 96));
     const template = info.template_prefix

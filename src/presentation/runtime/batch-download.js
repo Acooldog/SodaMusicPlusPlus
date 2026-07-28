@@ -42,23 +42,32 @@
     if (['\u5386\u53f2\u64ad\u653e', '\u63a8\u8350', '\u542c\u6b4c\u6a21\u5f0f', '\u641c\u7d22', '\u4e0b\u8f7d\u5217\u8868']
       .some(label => navigation.includes(label))) return undefined;
     if (/(历史播放|推荐|听歌模式|搜索|下载列表)/.test(activeNavigationText())) return undefined;
-    const page = heading.closest('.page') || document.body;
+    const page = heading.closest('.page') || document.querySelector('.page') || document.body;
+    const trackRows = scope => [...scope.querySelectorAll('.row')].filter(row => (
+      row.querySelector('.col.track') && !row.closest('.bottom-player, [class*="bottom-player"]')
+    ));
     let scope = heading.closest('.playlist-header, [class*="playlist-header"], [class*="playlist-detail"], [class*="album-detail"]');
-    if (!scope) {
-      let cursor = heading.parentElement;
-      for (let depth = 0; cursor && depth < 6; depth += 1, cursor = cursor.parentElement) {
-        if (cursor.querySelector('.row .col.track')) {
+    if (!scope || !trackRows(scope).length) {
+      scope = undefined;
+      for (let cursor = heading.parentElement; cursor && page.contains(cursor); cursor = cursor.parentElement) {
+        if (trackRows(cursor).length) {
           scope = cursor;
           break;
         }
+        if (cursor === page) break;
       }
     }
-    if (!scope || !page.contains(scope)) return undefined;
-    const rows = [...scope.querySelectorAll('.row')].filter(row => (
-      row.querySelector('.col.track') && !row.closest('.bottom-player, [class*="bottom-player"]')
-    ));
+    if (!scope || !page.contains(scope)) scope = page;
+    const rows = trackRows(scope);
     if (!rows.length) return undefined;
-    return { heading, scope, rows };
+    const context = { heading, page, scope, rows };
+    debugLogThrottled('batch-playlist-context-resolved', {
+      page: describeElement(page),
+      scope: describeElement(scope),
+      heading: describeElement(heading),
+      rows: rows.length,
+    }, 1800, 'batch-playlist-context-resolved');
+    return context;
   }
 
   function rowChecked(row) {
@@ -80,7 +89,7 @@
       event.stopPropagation();
       syncBatchDownloadControls();
     });
-    const anchor = row.querySelector('.index') || row.firstElementChild;
+    const anchor = row.querySelector('.col.pick, .col.index, .index') || row.firstElementChild;
     anchor?.prepend(checkbox);
   }
 
@@ -91,7 +100,9 @@
       header = [...scope.querySelectorAll('.header, .table-header, .row')]
         .find(node => /\u6b4c\u66f2|\u6b4c\u624b|\u4e13\u8f91|\u65f6\u957f/.test(String(node.textContent || '')) && !rows.includes(node));
     }
-    const anchor = header?.querySelector('.index, .col.index, [class*="index"]')
+    const nativeHeader = scope.querySelector('.row.header, .table-header');
+    if (nativeHeader) header = nativeHeader;
+    const anchor = header?.querySelector('.col.pick, .index, .col.index, [class*="index"]')
       || [...scope.querySelectorAll('.col, [class*="header"]')]
         .find(node => /^#?$/.test(String(node.textContent || '').trim()));
     if (!anchor) {
@@ -122,13 +133,29 @@
 
   function locatePlaylistOverflow(context) {
     const headingRect = context.heading.getBoundingClientRect();
-    const candidates = [...context.scope.querySelectorAll('button, .button, [role="button"], [class*="more"], [class*="ellipsis"]')]
+    const containers = [];
+    for (let cursor = context.heading; cursor && context.page.contains(cursor); cursor = cursor.parentElement) {
+      containers.push(cursor);
+      if (cursor === context.page) break;
+    }
+    const candidates = [...new Set(containers.flatMap(container => [
+      ...container.querySelectorAll('button, .button, [role="button"], [class*="more"], [class*="ellipsis"]'),
+    ]))]
       .filter(node => !node.closest('.bottom-player, [class*="bottom-player"]'))
-      .filter(node => node !== context.heading && !String(node.textContent || '').trim());
+      .filter(node => node !== context.heading)
+      .filter(node => {
+        const marker = [node.className, node.getAttribute('aria-label'), node.getAttribute('title')]
+          .filter(Boolean).join(' ').toLowerCase();
+        const text = String(node.textContent || '').trim();
+        return !text || /(more|ellipsis|overflow|three|dot|\u66f4\u591a|\u83dc\u5355)/i.test(marker);
+      });
     return candidates.filter(node => {
       const rect = node.getBoundingClientRect();
-      return rect.top >= headingRect.top - 28 && rect.top <= headingRect.bottom + 28 && rect.left > headingRect.right - 20;
-    }).sort((left, right) => right.getBoundingClientRect().left - left.getBoundingClientRect().left)[0];
+      return rect.width > 0 && rect.height > 0
+        && rect.top >= headingRect.top - 28
+        && rect.top <= headingRect.bottom + 28
+        && rect.left > headingRect.right - 20;
+    }).sort((left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left)[0];
   }
 
   function createBatchButton(anchor) {
@@ -148,9 +175,14 @@
     button.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
-      selectedBatchRows().forEach(row => {
+      const rows = selectedBatchRows();
+      let started = 0;
+      rows.forEach(row => {
         const playable = playableFromBatchRow(row);
-        if (!playable) return;
+        if (!playable) {
+          debugLog('batch-row-unidentified-on-click', { row: describeElement(row), vue: vueSnapshot(row) });
+          return;
+        }
         debugLog('batch-download-row', {
           row: describeElement(row),
           playable: summarizePlayable(playable),
@@ -160,9 +192,11 @@
           ? bestAvailableAudioQuality(available) || state.quality
           : state.quality;
         startDownload(playable, row, { qualityOverride: quality });
+        started += 1;
         const checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
         if (checkbox) checkbox.checked = false;
       });
+      if (!started && rows.length) showPluginToast('\u672a\u80fd\u8bc6\u5f53\u524d\u6b4c\u66f2');
       syncBatchDownloadControls();
     });
     if (insertionReference) insertionParent.insertBefore(button, insertionReference);

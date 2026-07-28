@@ -81,7 +81,7 @@ export function createDownloadListView(deps, getDownloads) {
   }
 
   function createPage() {
-    const host = deps.document.body;
+    const host = deps.document.querySelector('.page');
     if (!host) return undefined;
     page = deps.document.createElement('section');
     page.className = 'soda-plugin-download-page';
@@ -218,7 +218,7 @@ export function createDownloadListView(deps, getDownloads) {
     closeMenu,
     getPage: () => page,
     ensurePage: () => {
-      const host = deps.document.body;
+      const host = deps.document.querySelector('.page');
       if (!page || !page.isConnected || page.parentElement !== host) page = undefined;
       return page || createPage();
     },

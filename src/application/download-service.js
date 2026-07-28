@@ -2,11 +2,26 @@ import { createDownloadRecord } from '../domain/download-record.js';
 import { createDownloadScheduler } from './download-scheduler.js';
 
 export function createDownloadApplicationService(deps) {
+  let nativeTaskTail = Promise.resolve();
   const scheduler = createDownloadScheduler({
     concurrency: deps.state.concurrency,
     run: task => run(task.playable, task.row, task.qualityOverride),
     onChange: snapshot => { deps.state.downloading = snapshot.active > 0; },
   });
+
+  function serializeNativeTask(jobId, task) {
+    const queuedAt = Date.now();
+    const next = nativeTaskTail.then(async () => {
+      deps.log('native-cache-queue-start', { jobId, waitedMs: Date.now() - queuedAt });
+      try {
+        return await task();
+      } finally {
+        deps.log('native-cache-queue-end', { jobId });
+      }
+    });
+    nativeTaskTail = next.catch(() => undefined);
+    return next;
+  }
 
   async function run(playable, row, qualityOverride) {
   return {
@@ -80,39 +95,42 @@ export function createDownloadApplicationService(deps) {
             total: qualityCandidates.length,
             available: availableQualities,
           });
-          await deps.cache.prepare(playable, row, attemptedQuality);
-          if (!lyricsText) {
-            lyricsText = deps.getLyrics?.(playable, row) || '';
-            deps.log(lyricsText ? 'lyrics-source' : 'lyrics-missing', {
+          const result = await serializeNativeTask(jobId, async () => {
+            await deps.cache.prepare(playable, row, attemptedQuality);
+            if (!lyricsText) {
+              lyricsText = deps.getLyrics?.(playable, row) || '';
+              deps.log(lyricsText ? 'lyrics-source' : 'lyrics-missing', {
+                jobId,
+                title,
+                trackId: playable.id || playable.track?.id || '',
+                row: Boolean(row),
+                enabled: deps.state.lyricsDownload,
+                length: lyricsText.length,
+                quality: attemptedQuality,
+              });
+            }
+            deps.log('restore-start', {
               jobId,
-              title,
               trackId: playable.id || playable.track?.id || '',
-              row: Boolean(row),
-              enabled: deps.state.lyricsDownload,
-              length: lyricsText.length,
               quality: attemptedQuality,
+              outputDir: deps.state.directory,
             });
-          }
-          deps.log('restore-start', {
-            jobId,
-            trackId: playable.id || playable.track?.id || '',
-            quality: attemptedQuality,
-            outputDir: deps.state.directory,
-          });
-          const result = await deps.bridge.restore({
-            jobId,
-            trackId: playable.id || playable.track?.id || '',
-            quality: attemptedQuality,
-            outputDir: deps.state.directory,
-            title,
-            artist,
-            album,
-            lyricsEnabled: deps.state.lyricsDownload,
-            lyricsText,
-            coverData,
-            outputFormat: deps.state.outputFormat,
-            waitMs: index < qualityCandidates.length - 1 ? 20000 : 120000,
-            emitWaiting: index === qualityCandidates.length - 1,
+            return deps.bridge.restore({
+              jobId,
+              trackId: playable.id || playable.track?.id || '',
+              quality: attemptedQuality,
+              outputDir: deps.state.directory,
+              title,
+              artist,
+              album,
+              cover: playable.cover_url || '',
+              lyricsEnabled: deps.state.lyricsDownload,
+              lyricsText,
+              coverData,
+              outputFormat: deps.state.outputFormat,
+              waitMs: index < qualityCandidates.length - 1 ? 20000 : 120000,
+              emitWaiting: index === qualityCandidates.length - 1,
+            });
           });
           deps.log('restore-finished', {
             jobId,
