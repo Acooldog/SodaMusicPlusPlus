@@ -10,6 +10,7 @@ const buildRoot = path.join(projectRoot, 'build');
 const stage = path.join(buildRoot, 'QiShuiMusicPlugins-package');
 const bridgeStage = path.join(stage, 'bridge');
 const toolsStage = path.join(stage, 'tools');
+const restoreScriptSource = path.join(projectRoot, 'packaging', 'bridge', 'restore_cache.js');
 const ffmpegSource = process.env.FFMPEG_PATH || 'M:/ffmpeg-6.0-full_build/ffmpeg-6.0-full_build/bin/ffmpeg.exe';
 
 await execFileSync(process.execPath, [path.join(projectRoot, 'src', 'build.mjs')], { cwd: projectRoot, stdio: 'inherit' });
@@ -25,7 +26,10 @@ for (const file of ['qishui-start-bridge.vbs', 'qishui-shortcut-launcher.vbs']) 
 for (const file of ['entry.js', 'events.js', 'http-server.js', 'logger.js', 'restore-input.js', 'restore-service.js', 'runtime.js']) {
   await cp(path.join(projectRoot, 'src', 'bridge', file), path.join(bridgeStage, file));
 }
-await cp(path.join(process.env.USERPROFILE || '', '.codex', 'skills', 'qishui-music', 'scripts', 'restore_cache.js'), path.join(bridgeStage, 'restore_cache.js'));
+if (!existsSync(restoreScriptSource)) {
+  throw new Error(`缺少仓库内缓存恢复脚本: ${restoreScriptSource}`);
+}
+await cp(restoreScriptSource, path.join(bridgeStage, 'restore_cache.js'));
 if (existsSync(ffmpegSource)) await cp(ffmpegSource, path.join(bridgeStage, 'ffmpeg.exe'));
 for (const [source, target] of [
   ['下载.png', 'soda-plugin-download.png'],
