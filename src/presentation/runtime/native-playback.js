@@ -19,10 +19,14 @@ function nativePlayerElement() {
   return document.querySelector('.bottom-player, [class*="bottom-player"]');
 }
 
-function nativeCurrentPlayable() {
+function nativeCurrentPlayable(expectedTitle = '') {
   const player = nativePlayerElement();
   if (!player) return undefined;
-  return componentPlayable(player) || playableFromPlayer(player);
+  const component = componentPlayable(player);
+  if (component && (!expectedTitle || nativePlaybackTitleMatches(expectedTitle, component.name))) {
+    return component;
+  }
+  return playableFromPlayer(player) || component;
 }
 
 function dispatchNativeHover(node) {
@@ -52,7 +56,7 @@ function nativePlayCandidates(row) {
 
 async function activateNativePlayback(playable, row) {
   const expectedTitle = cleanSongText(playable?.name || '');
-  const before = nativeCurrentPlayable();
+  const before = nativeCurrentPlayable(expectedTitle);
   const beforeTitle = cleanSongText(before?.name || '');
   if (nativePlaybackTitleMatches(expectedTitle, beforeTitle)) {
     debugLog('native-player-already-active', { expectedTitle, current: summarizePlayable(before) });
@@ -86,7 +90,7 @@ async function activateNativePlayback(playable, row) {
       debugLog('native-play-dispatch-error', { message: error?.message || String(error) });
     }
     await delay(220);
-    const current = nativeCurrentPlayable();
+    const current = nativeCurrentPlayable(expectedTitle);
     if (nativePlaybackTitleMatches(expectedTitle, current?.name)) {
       debugLog('native-player-confirmed', { current: summarizePlayable(current), dispatched });
       return current;
@@ -95,13 +99,13 @@ async function activateNativePlayback(playable, row) {
 
   for (let attempt = 0; attempt < 16; attempt += 1) {
     await delay(350);
-    const current = nativeCurrentPlayable();
+    const current = nativeCurrentPlayable(expectedTitle);
     if (nativePlaybackTitleMatches(expectedTitle, current?.name)) {
       debugLog('native-player-confirmed', { attempt: attempt + 1, current: summarizePlayable(current), dispatched });
       return current;
     }
   }
-  const current = nativeCurrentPlayable();
+  const current = nativeCurrentPlayable(expectedTitle);
   debugLog('native-player-timeout', {
     expected: summarizePlayable(playable),
     current: summarizePlayable(current),
