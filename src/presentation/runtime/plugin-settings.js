@@ -54,18 +54,23 @@
       createRow('concurrency', '\u4e0b\u8f7d\u5e76\u53d1\u6570', `${state.concurrency}`),
       createRow('batchMode', '\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28', state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)'),
       createRow('fallbackStrategy', '\u6307\u5b9a\u97f3\u8d28\u4e0d\u5b58\u5728\u65f6', state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)'),
-      createRow('version', '\u7248\u672c\u53f7', version),
     );
     section.append(title, card);
     return section;
   }
 
-  function ensurePluginVersionRow(section) {
-    if (!section || section.querySelector(`[${rowMarker}="version"]`)) return;
-    const card = section.querySelector('.soda-plugin-settings-card');
-    if (!card) return;
-    card.appendChild(createRow('version', '\u7248\u672c\u53f7', version));
-    debugLog('plugin-version-row-added', { version });
+  function createPluginVersionSection() {
+    const section = scopedElement('div', settingScope, 'menu-item');
+    section.setAttribute(sectionMarker, '');
+    section.setAttribute('data-soda-plugin-section', 'version');
+    section.setAttribute('data-soda-plugin-version', version);
+    const title = scopedElement('span', settingScope, 'title');
+    title.textContent = '\u7248\u672c\u53f7';
+    const card = mark(document.createElement('div'), cardScope);
+    card.className = 'card soda-plugin-settings-card';
+    card.append(createRow('version', '\u63d2\u4ef6\u7248\u672c\u53f7', version));
+    section.append(title, card);
+    return section;
   }
 
   function createPluginPlayerSection() {

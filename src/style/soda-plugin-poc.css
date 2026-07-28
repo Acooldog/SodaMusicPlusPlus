@@ -172,9 +172,19 @@
 .soda-plugin-batch-checkbox {
   width: 16px;
   height: 16px;
-  margin: 0 8px 0 0;
+  margin: 0;
   accent-color: #ff2b55;
   cursor: pointer;
+}
+
+.soda-plugin-batch-select-cell {
+  display: flex;
+  flex: 0 0 32px;
+  width: 32px;
+  min-width: 32px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
 }
 
 .soda-plugin-batch-download-button {

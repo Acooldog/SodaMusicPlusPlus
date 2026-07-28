@@ -8,6 +8,7 @@
     batchDownloadButton?.remove();
     batchSelectAll?.remove();
     document.querySelectorAll('[data-soda-plugin-batch-checkbox]').forEach(node => node.remove());
+    document.querySelectorAll('[data-soda-plugin-batch-select-cell]').forEach(node => node.remove());
     batchDownloadButton = undefined;
     batchDownloadAnchor = undefined;
     batchSelectAll = undefined;
@@ -62,7 +63,7 @@
       return undefined;
     }
     const navigation = activeNavigationText();
-    if (/(历史播放|推荐|听歌模式|搜索|下载列表)/.test(navigation)) return undefined;
+    if (/(?:\u5386\u53f2\u64ad\u653e|\u63a8\u8350|\u542c\u6b4c\u6a21\u5f0f|\u641c\u7d22|\u4e0b\u8f7d\u5217\u8868)/.test(navigation)) return undefined;
     const page = heading.closest('.page') || document.querySelector('.page') || document.body;
     const trackRows = scope => [...scope.querySelectorAll('.row')].filter(row => (
       row.querySelector('.col.track') && !row.closest('.bottom-player, [class*="bottom-player"]')
@@ -97,19 +98,36 @@
     return (batchContext?.rows || []).filter(rowChecked);
   }
 
+  function createBatchSelectCell(row, anchor) {
+    let cell = [...row.children].find(node => node.hasAttribute('data-soda-plugin-batch-select-cell'));
+    if (!cell) {
+      cell = document.createElement('div');
+      cell.className = 'soda-plugin-batch-select-cell';
+      cell.setAttribute('data-soda-plugin-batch-select-cell', '');
+    }
+    if (cell.parentElement !== row || cell.nextElementSibling !== anchor) {
+      row.insertBefore(cell, anchor || row.firstElementChild);
+    }
+    return cell;
+  }
+
   function createCheckbox(row) {
-    if (row.querySelector('[data-soda-plugin-batch-checkbox]')) return;
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.className = 'soda-plugin-batch-checkbox';
-    checkbox.setAttribute('data-soda-plugin-batch-checkbox', '');
-    checkbox.setAttribute('aria-label', '\u9009\u62e9\u6b4c\u66f2');
-    checkbox.addEventListener('click', event => {
-      event.stopPropagation();
-      syncBatchDownloadControls();
-    });
     const anchor = row.querySelector('.col.pick, .col.index, .index') || row.firstElementChild;
-    anchor?.prepend(checkbox);
+    if (!anchor) return;
+    const cell = createBatchSelectCell(row, anchor);
+    let checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
+    if (!checkbox) {
+      checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.className = 'soda-plugin-batch-checkbox';
+      checkbox.setAttribute('data-soda-plugin-batch-checkbox', '');
+      checkbox.setAttribute('aria-label', '\u9009\u62e9\u6b4c\u66f2');
+      checkbox.addEventListener('click', event => {
+        event.stopPropagation();
+        syncBatchDownloadControls();
+      });
+    }
+    if (checkbox.parentElement !== cell) cell.appendChild(checkbox);
   }
 
   function createSelectAll(rows, scope) {
@@ -128,9 +146,11 @@
       debugLog('batch-select-all-anchor-missing', { scope: describeElement(scope) });
       return;
     }
-    if (!batchSelectAll || !batchSelectAll.isConnected || batchSelectAll.parentElement !== anchor) {
+    if (!header) header = anchor.closest('.row, .header, .table-header') || anchor.parentElement;
+    const cell = createBatchSelectCell(header, anchor);
+    if (!batchSelectAll || !batchSelectAll.isConnected || batchSelectAll.parentElement !== cell) {
       batchSelectAll?.remove();
-      batchSelectAll = document.createElement('input');
+      batchSelectAll = header.querySelector('[data-soda-plugin-batch-select-all]') || document.createElement('input');
       batchSelectAll.type = 'checkbox';
       batchSelectAll.className = 'soda-plugin-batch-checkbox soda-plugin-batch-select-all';
       batchSelectAll.setAttribute('data-soda-plugin-batch-select-all', '');
@@ -143,7 +163,7 @@
         });
         syncBatchDownloadControls();
       });
-      anchor.prepend(batchSelectAll);
+      cell.appendChild(batchSelectAll);
     }
     const selected = selectedBatchRows().length;
     batchSelectAll.checked = rows.length > 0 && selected === rows.length;
@@ -165,13 +185,13 @@
     }).sort((left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left)[0];
   }
 
-  function createBatchButton(anchor) {
+  function createBatchButton(anchor, context) {
     if (!anchor) return clearBatchControls();
     if (batchDownloadButton && batchDownloadButton.isConnected && batchDownloadAnchor === anchor) return;
     batchDownloadButton?.remove();
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'soda-plugin-batch-download-button';
+    button.className = 'button soda-plugin-batch-download-button';
     button.setAttribute('data-soda-plugin-batch-download', '');
     button.textContent = '\u6279\u91cf\u4e0b\u8f7d';
     button.setAttribute('aria-disabled', 'true');
@@ -215,7 +235,11 @@
       if (!started && rows.length) showPluginToast('\u672a\u80fd\u8bc6\u5f53\u524d\u6b4c\u66f2');
       syncBatchDownloadControls();
     });
-    anchor.parentElement?.insertBefore(button, anchor);
+    if (anchor === context.heading) {
+      anchor.parentElement?.insertBefore(button, anchor.nextElementSibling);
+    } else {
+      anchor.parentElement?.insertBefore(button, anchor);
+    }
     batchDownloadButton = button;
     batchDownloadAnchor = anchor;
   }
@@ -227,7 +251,7 @@
     batchContext = context;
     context.rows.forEach(createCheckbox);
     createSelectAll(context.rows, context.scope);
-    createBatchButton(locatePlaylistOverflow(context));
+    createBatchButton(locatePlaylistOverflow(context) || context.heading, context);
     const selected = selectedBatchRows().length;
     if (batchDownloadButton) {
       batchDownloadButton.setAttribute('aria-disabled', selected === 0 ? 'true' : 'false');

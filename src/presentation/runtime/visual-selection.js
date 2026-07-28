@@ -129,7 +129,11 @@
   }
 
   function updateVisualSelectionBox() {
-    if (!visualSelectionBox || !visualSelectedElement?.isConnected) return;
+    if (!visualSelectionBox) return;
+    if (!visualSelectedElement?.isConnected) {
+      clearVisualSelection();
+      return;
+    }
     const rect = visualSelectedKind === 'fullscreen-lyric'
       ? visualFullscreenLyricRect
       : visualSelectedKind === 'reference-cover'

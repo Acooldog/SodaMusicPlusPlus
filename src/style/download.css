@@ -34,6 +34,34 @@
   background: #121212;
   color: rgba(255, 255, 255, 0.85);
   font-family: inherit;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.34) transparent;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar,
+.soda-plugin-download-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar-track,
+.soda-plugin-download-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar-thumb,
+.soda-plugin-download-list::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.3);
+  background-clip: content-box;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar-thumb:hover,
+.soda-plugin-download-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.48);
+  background-clip: content-box;
 }
 
 .soda-plugin-download-page[hidden] {
