@@ -64,8 +64,14 @@
     const defaults = {
       coverX: 0,
       coverY: 0,
+      coverOffsetX: 0,
+      coverOffsetY: 0,
+      coverWidth: 0,
+      coverHeight: 0,
       lyricsX: 0,
       lyricsY: 0,
+      lyricsWidth: 0,
+      lyricsHeight: 0,
       lyricFont: 'MiSans, -apple-system, BlinkMacSystemFont, sans-serif',
       lyricColor: '#ffffff',
       lyricSize: 30,
@@ -76,14 +82,21 @@
       backgroundPath: visualWallpaperDefaultPath,
       backgroundBlur: 12,
       disableNativeLyricsBackdrop: false,
+      themeLinkVersion: 1,
     };
     try {
       const stored = JSON.parse(localStorage.getItem(visualSettingsStorageKey) || '{}');
       return {
         coverX: Number.isFinite(Number(stored.coverX)) ? Math.max(-50, Math.min(50, Number(stored.coverX))) : defaults.coverX,
         coverY: Number.isFinite(Number(stored.coverY)) ? Math.max(-50, Math.min(50, Number(stored.coverY))) : defaults.coverY,
+        coverOffsetX: Number.isFinite(Number(stored.coverOffsetX)) ? Math.max(-1200, Math.min(1200, Number(stored.coverOffsetX))) : defaults.coverOffsetX,
+        coverOffsetY: Number.isFinite(Number(stored.coverOffsetY)) ? Math.max(-900, Math.min(900, Number(stored.coverOffsetY))) : defaults.coverOffsetY,
+        coverWidth: Number.isFinite(Number(stored.coverWidth)) ? Math.max(160, Math.min(1800, Number(stored.coverWidth))) : defaults.coverWidth,
+        coverHeight: Number.isFinite(Number(stored.coverHeight)) ? Math.max(160, Math.min(1800, Number(stored.coverHeight))) : defaults.coverHeight,
         lyricsX: Number.isFinite(Number(stored.lyricsX)) ? Math.max(-480, Math.min(480, Number(stored.lyricsX))) : defaults.lyricsX,
         lyricsY: Number.isFinite(Number(stored.lyricsY)) ? Math.max(-360, Math.min(360, Number(stored.lyricsY))) : defaults.lyricsY,
+        lyricsWidth: Number.isFinite(Number(stored.lyricsWidth)) ? Math.max(240, Math.min(1800, Number(stored.lyricsWidth))) : defaults.lyricsWidth,
+        lyricsHeight: Number.isFinite(Number(stored.lyricsHeight)) ? Math.max(120, Math.min(1200, Number(stored.lyricsHeight))) : defaults.lyricsHeight,
         lyricFont: typeof stored.lyricFont === 'string' && stored.lyricFont ? stored.lyricFont : defaults.lyricFont,
         lyricColor: /^#[0-9a-f]{6}$/i.test(stored.lyricColor || '') ? stored.lyricColor : defaults.lyricColor,
         lyricSize: Number.isFinite(Number(stored.lyricSize)) ? Math.max(16, Math.min(96, Number(stored.lyricSize))) : defaults.lyricSize,
@@ -93,8 +106,12 @@
         rhythmEffect: visualRhythmEffects.some(effect => effect.key === stored.rhythmEffect)
           ? stored.rhythmEffect
           : defaults.rhythmEffect,
-        lyricTheme: stored.lyricTheme === 'native' ? 'native' : 'particle',
-        coverTheme: stored.coverTheme === 'native' ? 'native' : 'particle',
+        lyricTheme: stored.themeLinkVersion === 1
+          ? (stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle')
+          : defaults.lyricTheme,
+        coverTheme: stored.themeLinkVersion === 1
+          ? (stored.lyricTheme === 'native' || stored.coverTheme === 'native' ? 'native' : 'particle')
+          : defaults.coverTheme,
         backgroundPath: typeof stored.backgroundPath === 'string' && stored.backgroundPath.trim()
           ? stored.backgroundPath.trim()
           : defaults.backgroundPath,
@@ -102,6 +119,7 @@
           ? Math.max(0, Math.min(32, Math.round(Number(stored.backgroundBlur))))
           : defaults.backgroundBlur,
         disableNativeLyricsBackdrop: stored.disableNativeLyricsBackdrop === true,
+        themeLinkVersion: stored.themeLinkVersion === 1 ? 1 : defaults.themeLinkVersion,
       };
     } catch (_) {
       return defaults;

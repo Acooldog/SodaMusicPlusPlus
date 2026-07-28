@@ -27,13 +27,42 @@
 .soda-plugin-download-page {
   position: absolute;
   inset: 0;
-  z-index: 2147483001;
+  bottom: var(--soda-plugin-native-player-height, 0px);
+  z-index: 8;
   overflow-y: auto;
   box-sizing: border-box;
-  padding: var(--topbar-height) 32px 48px;
+  padding: var(--topbar-height) 32px 24px;
   background: #121212;
   color: rgba(255, 255, 255, 0.85);
   font-family: inherit;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.34) transparent;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar,
+.soda-plugin-download-list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar-track,
+.soda-plugin-download-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar-thumb,
+.soda-plugin-download-list::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.3);
+  background-clip: content-box;
+}
+
+.soda-plugin-download-page::-webkit-scrollbar-thumb:hover,
+.soda-plugin-download-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.48);
+  background-clip: content-box;
 }
 
 .soda-plugin-download-page[hidden] {
@@ -93,7 +122,6 @@
   background: rgba(255, 255, 255, 0.9);
 }
 
-body.soda-plugin-download-page-open .soda-plugin-mineradio-background,
 body.soda-plugin-download-page-open .soda-plugin-mineradio-stage,
 body.soda-plugin-download-page-open .soda-plugin-lyrics-stage-surface,
 body.soda-plugin-download-page-open .soda-plugin-mineradio-fullscreen-surface,
@@ -113,6 +141,27 @@ body.soda-plugin-download-page-open .soda-plugin-visual-selection-box {
   background: rgba(255, 255, 255, 0.1);
   font: inherit;
   cursor: pointer;
+}
+
+.soda-plugin-download-controls {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.soda-plugin-download-control {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.1);
+  font: inherit;
+  cursor: pointer;
+}
+
+.soda-plugin-download-control:hover {
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .soda-plugin-download-retry-all:hover {

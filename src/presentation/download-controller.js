@@ -1,9 +1,11 @@
 import { createDownloadEventStream } from './download-event-stream.js';
 import { createDownloadListView } from './download-list-view.js';
 import { createDownloadSidebarView } from './download-sidebar-view.js';
+import { syncDownloadPageInset } from './download-layout.js';
 
 export function createDownloadController(deps) {
   const ignoredJobs = new Set();
+  let resizeBound = false;
   const getDownloads = () => deps.getDownloads() || [];
   const normalize = value => {
     const numeric = Number(value);
@@ -15,6 +17,7 @@ export function createDownloadController(deps) {
   }
 
   function update(jobId, patch) {
+    if (ignoredJobs.has(jobId)) return undefined;
     const record = findRecord(jobId);
     if (!record) return undefined;
     Object.assign(record, patch, { updatedAt: Date.now() });
@@ -51,6 +54,8 @@ export function createDownloadController(deps) {
       phase: payload.phase || record.phase,
       chunkId: payload.chunkId || record.chunkId || '',
       output: payload.output || record.output || '',
+      lyrics: payload.lyrics || record.lyrics || '',
+      coverData: payload.coverData || record.coverData || '',
       error: payload.error || record.error || '',
       validated: payload.validated === true || record.validated === true,
       cover: payload.cover || record.cover || '',
@@ -64,6 +69,13 @@ export function createDownloadController(deps) {
     ignoreJob: jobId => ignoredJobs.add(jobId),
     retryRecord: deps.retryRecord,
     retryWaiting: () => getDownloads().filter(item => item.status === 'waiting').forEach(item => deps.retryRecord?.(item)),
+    pauseDownloads: deps.pauseDownloads,
+    resumeDownloads: deps.resumeDownloads,
+    isDownloadPaused: deps.isDownloadPaused,
+    cancelQueuedDownloads: deps.cancelQueuedDownloads,
+    showDownloadToast: deps.showPluginToast,
+    moveWaitingToQueue,
+    endAllDownloads,
   }, getDownloads);
   const sidebarView = createDownloadSidebarView(deps, openPage, closePage);
   const eventStream = createDownloadEventStream({
@@ -76,22 +88,55 @@ export function createDownloadController(deps) {
   function openPage() {
     deps.document.body.classList.add('soda-plugin-download-page-open');
     deps.document.querySelectorAll('.soda-plugin-visual-selection-box').forEach(node => node.remove());
+    syncDownloadPageInset(deps.document, deps.window);
     sidebarView.mount();
     const page = listView.ensurePage() || listView.getPage() || listView.createPage();
     if (!page) return;
     sidebarView.setActive(true);
     listView.openPage();
+    deps.onPageOpen?.();
   }
 
   function closePage() {
     deps.document.body.classList.remove('soda-plugin-download-page-open');
     sidebarView.setActive(false);
     listView.closePage();
+    syncDownloadPageInset(deps.document, deps.window);
+    deps.onPageClose?.();
+  }
+
+  function moveWaitingToQueue() {
+    const waiting = getDownloads().filter(record => record.status === 'downloading' && /\u7f13\u5b58/.test(record.phase || ''));
+    waiting.forEach(record => {
+      ignoredJobs.add(record.jobId);
+      Object.assign(record, { status: 'waiting', progress: 0, phase: '\u7b49\u5f85\u7f13\u5b58', updatedAt: Date.now() });
+    });
+    if (waiting.length) {
+      deps.persistDownloads();
+      listView.render();
+      deps.showPluginToast(`\u5df2\u8f6c\u5165${waiting.length}\u9996\u7b49\u5f85\u7f13\u5b58\u961f\u5217`, true);
+    }
+  }
+
+  function endAllDownloads() {
+    deps.cancelQueuedDownloads?.();
+    getDownloads().filter(record => record.status === 'downloading').forEach(record => {
+      ignoredJobs.add(record.jobId);
+      Object.assign(record, { status: 'failed', progress: 0, phase: '\u5df2\u7ed3\u675f\u4e0b\u8f7d', error: '\u7528\u6237\u7ed3\u675f', updatedAt: Date.now() });
+    });
+    deps.persistDownloads();
+    listView.render();
+    deps.showPluginToast('\u5df2\u7ed3\u675f\u6240\u6709\u4e0b\u8f7d', true);
   }
 
   function mount() {
     sidebarView.mount();
     eventStream.connect();
+    if (!resizeBound) {
+      resizeBound = true;
+      deps.window.addEventListener('resize', () => syncDownloadPageInset(deps.document, deps.window));
+    }
+    syncDownloadPageInset(deps.document, deps.window);
   }
 
   return {
@@ -100,5 +145,7 @@ export function createDownloadController(deps) {
     closePage,
     render: listView.render,
     update,
+    moveWaitingToQueue,
+    endAllDownloads,
   };
 }

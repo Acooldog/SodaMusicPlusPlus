@@ -172,7 +172,7 @@
 .soda-plugin-batch-checkbox {
   width: 16px;
   height: 16px;
-  margin: 0 8px 0 0;
+  margin: 0;
   accent-color: #ff2b55;
   cursor: pointer;
 }
@@ -189,11 +189,11 @@
   cursor: pointer;
 }
 
-.soda-plugin-batch-download-button:hover:not(:disabled) {
+.soda-plugin-batch-download-button:hover:not([aria-disabled="true"]) {
   background: rgba(255, 255, 255, 0.2);
 }
 
-.soda-plugin-batch-download-button:disabled {
+.soda-plugin-batch-download-button[aria-disabled="true"] {
   color: rgba(255, 255, 255, 0.3);
   background: rgba(255, 255, 255, 0.06);
   cursor: default;

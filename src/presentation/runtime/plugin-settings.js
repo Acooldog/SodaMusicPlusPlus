@@ -1,6 +1,8 @@
   function coverUrl(playable, requestedSize = 96) {
     const info = playable?.cover_url;
     if (!info) return '';
+    if (typeof info === 'string') return info;
+    if (info.url) return String(info.url);
     if (!info.uri) return info.urls?.[0] || '';
     const size = Math.max(96, Math.min(1024, Number(requestedSize) || 96));
     const template = info.template_prefix
@@ -57,6 +59,20 @@
     return section;
   }
 
+  function createPluginVersionSection() {
+    const section = scopedElement('div', settingScope, 'menu-item');
+    section.setAttribute(sectionMarker, '');
+    section.setAttribute('data-soda-plugin-section', 'version');
+    section.setAttribute('data-soda-plugin-version', version);
+    const title = scopedElement('span', settingScope, 'title');
+    title.textContent = '\u7248\u672c\u53f7';
+    const card = mark(document.createElement('div'), cardScope);
+    card.className = 'card soda-plugin-settings-card';
+    card.append(createRow('version', '\u63d2\u4ef6\u7248\u672c\u53f7', version));
+    section.append(title, card);
+    return section;
+  }
+
   function createPluginPlayerSection() {
     const section = scopedElement('div', settingScope, 'menu-item');
     section.setAttribute(sectionMarker, '');
@@ -69,8 +85,8 @@
     card.append(
       createRow('lyricTheme', '\u6b4c\u8bcd\u9875\u4e3b\u9898', visualSettings.lyricTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd'),
       createRow('coverTheme', '\u6b4c\u8bcd\u9875\u5c01\u9762\u4e3b\u9898', visualSettings.coverTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50'),
-      createRow('background', '\u80cc\u666f\u89c6\u9891', visualSettings.backgroundPath),
-      createRow('backgroundBlur', '\u80cc\u666f\u89c6\u9891\u6a21\u7cca\u5ea6', `${visualSettings.backgroundBlur}px`),
+      createRow('background', '\u81ea\u5b9a\u4e49\u80cc\u666f', visualSettings.backgroundPath),
+      createRow('backgroundBlur', '\u81ea\u5b9a\u4e49\u80cc\u666f\u6a21\u7cca\u5ea6', `${visualSettings.backgroundBlur}px`),
       createRow('lyricFont', '\u6b4c\u8bcd\u5b57\u4f53', visualSettings.lyricFont.split(',')[0]),
       createRow('lyricColor', '\u6b4c\u8bcd\u989c\u8272', visualSettings.lyricColor),
       createRow('lyricSize', '\u6b4c\u8bcd\u5927\u5c0f', `${visualSettings.lyricSize}px`),
@@ -116,6 +132,7 @@
     const concurrency = section.querySelector('[data-soda-plugin-value-concurrency]');
     const batchMode = section.querySelector('[data-soda-plugin-value-batchMode]');
     const fallbackStrategy = section.querySelector('[data-soda-plugin-value-fallbackStrategy]');
+    const versionValue = section.querySelector('[data-soda-plugin-value-version]');
     const lyricTheme = section.querySelector('[data-soda-plugin-value-lyricTheme]');
     const coverTheme = section.querySelector('[data-soda-plugin-value-coverTheme]');
     const background = section.querySelector('[data-soda-plugin-value-background]');
@@ -134,6 +151,7 @@
     if (concurrency) concurrency.textContent = `${state.concurrency}`;
     if (batchMode) batchMode.textContent = state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)';
     if (fallbackStrategy) fallbackStrategy.textContent = state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)';
+    if (versionValue) versionValue.textContent = version;
     if (lyricTheme) lyricTheme.textContent = visualSettings.lyricTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd';
     if (coverTheme) coverTheme.textContent = visualSettings.coverTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u66f2\u9762\u955c\u7c92\u5b50';
     if (background) background.textContent = visualSettings.backgroundPath;

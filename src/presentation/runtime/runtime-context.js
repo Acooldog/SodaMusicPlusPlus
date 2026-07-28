@@ -1,4 +1,4 @@
-  const version = '1.0.0.0';
+  const version = '1.1.3';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -122,10 +122,12 @@
   let visualStageCoverElement;
   let visualCoveredImage;
   let visualCoverContainer;
+  let visualVirtualCoverAnchor;
   const visualCoverInlineStyleSnapshots = new Map();
   let visualCoverSourceRect;
   let visualStageMissingSince;
   let visualStageFrame;
+  let visualStageResizeFrame;
   let visualStageLastFrame = 0;
   let visualStageHostElement;
   let visualStageTransitionProbeAt = 0;
@@ -154,6 +156,12 @@
   let visualLyricsStageText = '';
   let visualLyricsStageStartedAt = 0;
   let visualLyricsStageFrame;
+  let visualLyricsStageBeat = 0;
+  let visualLyricsStagePulse = 0;
+  let visualNoLyricsActive = false;
+  let visualNoLyricsCandidateSince;
+  let visualNoLyricsHost;
+  let visualNoLyricsDetails = [];
   const visualFullscreenMineradioLive = {
     lift: 0,
     scale: 1,
@@ -169,6 +177,7 @@
   let visualSelectionReferenceCoverOffset = { x: 0, y: 0 };
   let visualSelectionLyricOffset = { x: 0, y: 0 };
   let visualSelectionLyricOriginalTransform;
+  let visualSelectionSaveFrame;
   let visualSelectionBound = false;
   let visualAudioContext;
   let visualAudioSource;

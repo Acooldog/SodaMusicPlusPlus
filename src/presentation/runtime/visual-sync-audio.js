@@ -1,6 +1,14 @@
   function syncVisualStage() {
+    syncLyricsPlayerLayout();
     const host = visibleLyricsHost();
     const coverElement = host ? visibleCoverElement(host) : undefined;
+    debugLogThrottled('visual-stage-input', {
+      host: describeElement(host),
+      cover: describeElement(coverElement),
+      mode: visualMode,
+      coverTheme: visualSettings.coverTheme,
+      hasStage: Boolean(visualStage?.isConnected),
+    }, 1800, 'visual-stage-input');
     if (visualMode !== visualModeKey || visualSettings.coverTheme === 'native') {
       stopVisualBackground();
       stopVisualStage();

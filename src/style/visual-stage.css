@@ -29,6 +29,7 @@
   border-radius: 28px !important;
   box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.26), 0 14px 36px rgba(0, 0, 0, 0.2);
   will-change: left, top, width, height;
+  transition: left 560ms cubic-bezier(0.22, 0.61, 0.36, 1), top 560ms cubic-bezier(0.22, 0.61, 0.36, 1);
   pointer-events: none;
 }
 
@@ -197,17 +198,46 @@
   top: 50%;
   left: 0;
   right: 0;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
+  height: var(--soda-plugin-lyrics-stage-slot-height, 96px);
+  min-height: var(--soda-plugin-lyrics-stage-line-height, 48px);
   padding: 0 18px;
   margin: 0;
   overflow: visible;
   text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-size: var(--soda-plugin-lyrics-stage-size, 30px);
   text-align: center;
-  transition: opacity 220ms ease, transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  line-height: 1.12;
+  transition: opacity 180ms ease;
+}
+
+.soda-plugin-lyrics-stage-line-content {
+  display: inline-block;
+  max-width: 100%;
+  background: inherit;
+  background-position: inherit;
+  background-size: inherit;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: inherit;
+  text-shadow: inherit;
+  will-change: transform, opacity, filter;
+}
+
+.soda-plugin-lyrics-stage-line.soda-plugin-mineradio-reference-line-enter .soda-plugin-lyrics-stage-line-content {
+  animation: soda-plugin-mineradio-lyric-in 720ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+.soda-plugin-lyrics-stage-line.soda-plugin-mineradio-reference-line-enter {
+  animation: none;
 }
 
 .soda-plugin-lyrics-stage-line[data-soda-plugin-lyrics-stage-active="false"] {
@@ -243,8 +273,8 @@
   box-sizing: border-box;
   border: 1px solid rgba(255, 255, 255, 0.78);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.035);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.34), 0 0 24px rgba(156, 255, 223, 0.2);
+  background: transparent;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.24);
   cursor: move;
   pointer-events: auto !important;
   touch-action: none;
@@ -261,72 +291,17 @@
   cursor: ew-resize;
   pointer-events: auto;
 }
-
-.soda-plugin-mineradio-host.soda-plugin-mineradio-fullscreen-host {
-  position: fixed !important;
-  z-index: 10013 !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  max-width: none !important;
-  max-height: none !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  overflow: hidden !important;
-  background: transparent !important;
-  opacity: var(--soda-plugin-fullscreen-lyrics-opacity, 1) !important;
-  transform: scale(var(--soda-plugin-fullscreen-scale, 1));
-  transform-origin: center center;
-  pointer-events: none !important;
-  transition: opacity 260ms ease, transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+.soda-plugin-visual-selection-resize {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: 4px;
+  background: rgba(62, 62, 62, 0.9);
+  cursor: nwse-resize;
+  pointer-events: auto;
 }
 
-.soda-plugin-mineradio-fullscreen-host > * {
-  visibility: hidden !important;
-  max-width: min(840px, 78vw) !important;
-  max-height: 78vh !important;
-}
-
-.soda-plugin-mineradio-fullscreen-host .soda-plugin-native-cover-visible-fullscreen {
-  visibility: visible !important;
-  opacity: 1 !important;
-}
-
-.soda-plugin-mineradio-host > *:not([data-soda-plugin-mineradio-stage]) {
-  position: relative;
-  z-index: 2;
-}
-
-.soda-plugin-particle-cover-source-hidden {
-  visibility: hidden !important;
-  opacity: 0 !important;
-  background: transparent !important;
-  background-image: none !important;
-  pointer-events: none !important;
-}
-
-.soda-plugin-native-visual-suppressed,
-.soda-plugin-native-cover-context-suppressed {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-.soda-plugin-native-lyrics-suppressed [class*="lyric"],
-.soda-plugin-native-lyrics-suppressed [class*="lyrics"],
-.soda-plugin-native-lyrics-suppressed [data-testid*="lyric"] {
-  visibility: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-.soda-plugin-mineradio-host [class*="lyric"] [class*="active"],
-.soda-plugin-mineradio-host [class*="lyrics"] [class*="active"],
-.soda-plugin-mineradio-host [class*="lyric"].active,
-.soda-plugin-mineradio-host [class*="lyrics"].active {
-  color: var(--soda-plugin-lyrics-color, #fff) !important;
-  font-family: var(--soda-plugin-lyrics-font, MiSans, sans-serif) !important;
-  font-size: var(--soda-plugin-lyrics-size, 30px) !important;
-  text-shadow: 0 0 12px rgba(255, 255, 255, 0.34);
-  transition: color 0.18s ease, opacity 0.18s ease, transform 0.18s ease;
-}
+/* The full-screen and suppression overlays live in visual-stage-overlays.css. */

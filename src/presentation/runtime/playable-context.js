@@ -12,19 +12,77 @@
       .trim();
   }
 
+  function rowCoverSource(row) {
+    const image = row?.querySelector('img[src], img[currentSrc]');
+    const source = image?.currentSrc || image?.src || '';
+    return source ? { urls: [source] } : undefined;
+  }
+
   function playableFromRow(row) {
     if (!row) return undefined;
+    const identified = playableFromAttributes(row);
     const name = rowColumnText(row, 'track');
     if (!name) return undefined;
     const artist = rowColumnText(row, 'artist');
     const album = rowColumnText(row, 'album');
     return {
-      id: '',
+      id: identified?.id || '',
+      vid: identified?.vid || identified?.id || '',
       media_type: 'track',
       name,
       artists: artist ? [{ name: artist }] : [],
       album: album ? { name: album } : undefined,
+      cover_url: identified?.cover_url || rowCoverSource(row),
     };
+  }
+
+  function playableFromBatchRow(row) {
+    if (!row) return undefined;
+    const fallback = playableFromRow(row);
+    const rowAttributePlayable = playableFromAttributes(row);
+    const expectedId = playableIdentity(rowAttributePlayable);
+    const expectedName = cleanSongText(fallback?.name || '');
+    const candidates = [componentPlayable(row), rowAttributePlayable];
+    [...row.querySelectorAll('button, [role="button"], [data-track-id], [data-playable-id]')]
+      .slice(0, 16)
+      .forEach(node => {
+        candidates.push(playableFromAttributes(node), componentPlayable(node));
+      });
+    const identified = candidates
+      .filter(candidate => candidate && playableIdentity(candidate) && cleanSongText(candidate.name))
+      .filter(candidate => !expectedId || playableIdentity(candidate) === expectedId)
+      .filter(candidate => {
+        if (!expectedName) return true;
+        const candidateName = cleanSongText(candidate.name);
+        return candidateName === expectedName
+          || candidateName.includes(expectedName)
+          || expectedName.includes(candidateName);
+      })
+      .sort((left, right) => {
+        const score = candidate => (
+          (Array.isArray(candidate.bit_rates) ? 4 : 0)
+          + (candidate.cover_url ? 2 : 0)
+          + (candidate.lyrics || candidate.lyric ? 2 : 0)
+          + (Array.isArray(candidate.artists) && candidate.artists.length ? 1 : 0)
+          + (candidate.album ? 1 : 0)
+        );
+        return score(right) - score(left);
+      })[0];
+    if (identified) {
+      return {
+        ...identified,
+        name: cleanSongText(identified.name) || fallback?.name || '',
+        artists: identified.artists?.length ? identified.artists : fallback?.artists || [],
+        album: identified.album || fallback?.album,
+        cover_url: identified.cover_url || fallback?.cover_url,
+      };
+    }
+    if (fallback?.name) return fallback;
+    debugLog('batch-row-unidentified', {
+      row: describeElement(row),
+      vue: vueSnapshot(row),
+    });
+    return undefined;
   }
 
   function playableFromElement(element) {

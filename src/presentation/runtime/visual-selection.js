@@ -27,7 +27,11 @@
       }
     }
     if (visualStage) visualStage.style.removeProperty('transform');
-    if (visualLyricsStageSurface) visualLyricsStageSurface.style.removeProperty('transform');
+    if (visualLyricsStageSurface) {
+      const x = Number(visualSettings.lyricsX) || 0;
+      const y = Number(visualSettings.lyricsY) || 0;
+      visualLyricsStageSurface.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`;
+    }
     visualSelectionDrag = undefined;
     visualSelectedElement = undefined;
     visualSelectedKind = undefined;
@@ -40,13 +44,68 @@
     visualSelectionBox = undefined;
   }
 
+  function scheduleVisualSettingsSave() {
+    if (visualSelectionSaveFrame) return;
+    visualSelectionSaveFrame = window.requestAnimationFrame(() => {
+      visualSelectionSaveFrame = undefined;
+      saveVisualSettings();
+    });
+  }
+
   function selectionContainsPoint(rect, x, y) {
     return Boolean(rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
   }
 
+  function visualLyricsActiveLineContainsPoint(x, y) {
+    const line = visualLyricsStageSurface?.querySelector(
+      '[data-soda-plugin-lyrics-stage-active="true"]',
+    );
+    return Boolean(line && selectionContainsPoint(line.getBoundingClientRect(), x, y));
+  }
+
+  function clickVisualNativeLike() {
+    const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
+    const roots = [...new Set([player, visibleLyricsHost(), document.body].filter(Boolean))];
+    const button = roots.flatMap(root => [...root.querySelectorAll('button, [role="button"], [aria-label], [title], [class*="icon"], [class*="action"], [class*="collect"], [class*="favorite"], [class*="like"], [data-testid*="like"]')])
+      .filter(node => {
+        const marker = [
+          node.getAttribute('aria-label'),
+          node.getAttribute('title'),
+          node.className,
+          node.textContent,
+          componentProp(node, 'icon'),
+        ].filter(Boolean).join(' ').toLowerCase();
+        return /like|favorite|喜欢|点赞|收藏/.test(marker)
+          && !/more|ellipsis|overflow|菜单/.test(marker);
+      })[0];
+    if (!button) {
+      debugLog('lyrics-blank-double-click-like-missing', {
+        player: describeElement(player),
+      });
+      return false;
+    }
+    button.click();
+    debugLog('lyrics-blank-double-click-like', { button: describeElement(button) });
+    return true;
+  }
+
+  function handleVisualLyricsDoubleClick(event) {
+    if (visualMode !== visualModeKey || visualFullscreenTarget || visualSelectedElement
+      || !visualLyricsStageSurface?.isConnected) return;
+    const bounds = [visualLyricsStageSurface, visibleLyricsHost()].filter(Boolean)
+      .map(node => node.getBoundingClientRect());
+    if (!bounds.some(rect => selectionContainsPoint(rect, event.clientX, event.clientY))
+      || visualLyricsActiveLineContainsPoint(event.clientX, event.clientY)) return;
+    if (clickVisualNativeLike()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
   function applyVisualSelectionOffset() {
     if (visualSelectedKind === 'cover' && visualStage) {
-      visualStage.style.transform = `translate(${visualSelectionCoverOffset.x}px, ${visualSelectionCoverOffset.y}px)`;
+      visualStage.style.removeProperty('transform');
+      positionVisualStage(visualStageCoverElement);
     }
     if (visualSelectedKind === 'lyrics-stage' && visualLyricsStageSurface) {
       visualLyricsStageSurface.style.transform = `translate3d(${visualSelectionLyricOffset.x}px, ${visualSelectionLyricOffset.y}px, 0)`;
@@ -70,7 +129,11 @@
   }
 
   function updateVisualSelectionBox() {
-    if (!visualSelectionBox || !visualSelectedElement?.isConnected) return;
+    if (!visualSelectionBox) return;
+    if (!visualSelectedElement?.isConnected) {
+      clearVisualSelection();
+      return;
+    }
     const rect = visualSelectedKind === 'fullscreen-lyric'
       ? visualFullscreenLyricRect
       : visualSelectedKind === 'reference-cover'
@@ -105,6 +168,12 @@
         y: Number(visualSettings.lyricsY) || 0,
       };
     }
+    if (kind === 'cover') {
+      visualSelectionCoverOffset = {
+        x: Number(visualSettings.coverOffsetX) || 0,
+        y: Number(visualSettings.coverOffsetY) || 0,
+      };
+    }
     visualSelectionBox = document.createElement('div');
     visualSelectionBox.className = 'soda-plugin-visual-selection-box';
     visualSelectionBox.setAttribute('aria-label', '\u62d6\u52a8\u8c03\u6574\u4f4d\u7f6e');
@@ -121,12 +190,27 @@
       slider.addEventListener('input', event => {
         event.stopPropagation();
         visualSettings.lyricSize = Math.max(16, Math.min(96, Number(event.currentTarget.value) || 30));
-        saveVisualSettings();
+        scheduleVisualSettingsSave();
         applyVisualSettings(visibleLyricsHost());
         updateVisualSelectionBox();
       });
       slider.addEventListener('pointerdown', event => event.stopPropagation());
       visualSelectionBox.appendChild(slider);
+
+    }
+    if (kind === 'lyrics-stage' || kind === 'cover') {
+      const resizeHandle = document.createElement('div');
+      resizeHandle.className = 'soda-plugin-visual-selection-resize';
+      resizeHandle.setAttribute('data-soda-plugin-visual-resize', '');
+      resizeHandle.setAttribute('aria-label', kind === 'cover'
+        ? '\u8c03\u6574\u5c01\u9762\u5927\u5c0f' : '\u8c03\u6574\u6b4c\u8bcd\u5bb9\u5668\u5927\u5c0f');
+      resizeHandle.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        resizeHandle.setPointerCapture?.(event.pointerId);
+        beginVisualSelectionResize(event);
+      });
+      visualSelectionBox.appendChild(resizeHandle);
     }
     document.body.appendChild(visualSelectionBox);
     updateVisualSelectionBox();
@@ -144,23 +228,56 @@
       referenceCoverY: visualSelectionReferenceCoverOffset.y,
       lyricX: visualSelectionLyricOffset.x,
       lyricY: visualSelectionLyricOffset.y,
+      mode: 'drag',
+    };
+  }
+
+  function beginVisualSelectionResize(event) {
+    if (!['lyrics-stage', 'cover'].includes(visualSelectedKind) || !visualSelectedElement) return;
+    const rect = visualSelectedElement.getBoundingClientRect();
+    visualSelectionDrag = {
+      startX: event.clientX,
+      startY: event.clientY,
+      width: visualSelectedKind === 'cover'
+        ? (Number(visualSettings.coverWidth) || rect.width)
+        : (Number(visualSettings.lyricsWidth) || rect.width),
+      height: visualSelectedKind === 'cover'
+        ? (Number(visualSettings.coverHeight) || rect.height)
+        : (Number(visualSettings.lyricsHeight) || rect.height),
+      mode: 'resize',
     };
   }
 
   function handleVisualSelectionPointerDown(event) {
-    if (visualMode !== visualModeKey) return;
+    if (visualMode !== visualModeKey || isSodaListeningMode()) {
+      clearVisualSelection();
+      return;
+    }
     if (visualSelectionBox?.contains(event.target)) {
-      if (event.target?.closest?.('[data-soda-plugin-visual-size]')) return;
+      if (event.target?.closest?.('[data-soda-plugin-visual-size], [data-soda-plugin-visual-resize]')) return;
+      beginVisualSelectionDrag(event);
+      return;
+    }
+    if (!visualFullscreenTarget && visualStage?.isConnected
+      && selectionContainsPoint(visualStage.getBoundingClientRect(), event.clientX, event.clientY)) {
+      selectVisualElement(visualStage, 'cover');
       beginVisualSelectionDrag(event);
       return;
     }
     if (!visualFullscreenTarget && visualLyricsStageSurface?.isConnected
       && selectionContainsPoint(visualLyricsStageSurface.getBoundingClientRect(), event.clientX, event.clientY)) {
-      selectVisualElement(visualLyricsStageSurface, 'lyrics-stage');
-      beginVisualSelectionDrag(event);
+      if (visualLyricsActiveLineContainsPoint(event.clientX, event.clientY)) {
+        selectVisualElement(visualLyricsStageSurface, 'lyrics-stage');
+        beginVisualSelectionDrag(event);
+      } else {
+        clearVisualSelection();
+      }
       return;
     }
-    if (!visualFullscreenTarget) return;
+    if (!visualFullscreenTarget) {
+      clearVisualSelection();
+      return;
+    }
     const x = event.clientX;
     const y = event.clientY;
     if (visualFullscreenReferenceCoverRect
@@ -179,10 +296,13 @@
       beginVisualSelectionDrag(event);
       return;
     }
-    const host = visualStageHostElement?.isConnected ? visualStageHostElement : visibleLyricsHost();
+    const host = !isSodaListeningMode() && visualStageHostElement?.isConnected
+      ? visualStageHostElement : visibleLyricsHost();
     const lyric = findActiveVisualLyric(host);
     if (lyric && selectionContainsPoint(lyric.getBoundingClientRect(), x, y)) {
       selectVisualElement(lyric, 'lyric');
       beginVisualSelectionDrag(event);
+      return;
     }
+    clearVisualSelection();
   }

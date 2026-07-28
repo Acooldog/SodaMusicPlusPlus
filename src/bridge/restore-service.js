@@ -9,9 +9,9 @@ const QUALITY_LABELS = {
   medium: '\u6807\u51c6\u97f3\u8d28',
   higher: '\u9ad8\u97f3\u8d28',
   highest: '\u6781\u9ad8\u97f3\u8d28',
-  hi_res: 'Hi-Res\u97f3\u8d28',
+  hi_res: '\u5f55\u97f3\u5ba4\u97f3\u8d28',
   lossless: '\u65e0\u635f\u97f3\u8d28',
-  spatial: '\u7a7a\u95f4\u97f3\u9891',
+  spatial: '\u8d85\u6e05\u5168\u666f\u58f0',
 };
 
 const FORMAT_SETTINGS = {
@@ -70,7 +70,7 @@ class RestoreService {
       '--device-node', runtime.device,
       '--quality', normalized.quality,
       '--fuzzy',
-      '--wait-ms', '120000',
+      '--wait-ms', String(normalized.waitMs),
       '--ffmpeg', runtime.ffmpeg,
     ];
     if (normalized.trackId) args.push('--track-id', normalized.trackId);
@@ -91,7 +91,7 @@ class RestoreService {
       const progressTimer = setInterval(() => {
         if (settled) return;
         const elapsed = Date.now() - startedAt;
-        const progress = Math.min(55, 18 + Math.floor(Math.min(1, elapsed / 120000) * 37));
+        const progress = Math.min(55, 18 + Math.floor(Math.min(1, elapsed / normalized.waitMs) * 37));
         this.events.publish('download-progress', input, jobId, {
           status: 'downloading',
           progress,
@@ -139,6 +139,9 @@ class RestoreService {
         try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
         if (code === 0 && result?.ok !== false) {
           const output = this.finalizeOutput(result?.output || '', normalized, result || {});
+          const lyrics = normalized.lyricsEnabled && normalized.lyricsText
+            ? this.writeLyrics(normalized, output)
+            : '';
           this.events.publish('download-progress', input, jobId, {
             status: 'downloading',
             progress: 92,
@@ -151,6 +154,7 @@ class RestoreService {
             phase: '\u4e0b\u8f7d\u5b8c\u6210',
             chunkId: result?.chunkId || '',
             output,
+            lyrics,
             validated: result?.validated === true,
             size: result?.size || 0,
           });
@@ -158,27 +162,40 @@ class RestoreService {
             jobId,
             chunkId: result?.chunkId || '',
             output,
+            lyrics,
             validated: result?.validated === true,
             size: result?.size || 0,
           });
-          const lyrics = normalized.lyricsEnabled && normalized.lyricsText
-            ? this.writeLyrics(normalized, output)
-            : '';
           if (lyrics) this.logger('lyrics-written', { jobId, output: lyrics });
+          else if (normalized.lyricsEnabled) {
+            this.logger('lyrics-write-skipped', {
+              jobId,
+              title: normalized.title,
+              reason: normalized.lyricsText ? 'unknown' : 'lyrics-text-empty',
+              outputDir: normalized.outputDir,
+            });
+          }
           resolve({ ...(result || { ok: true }), output, lyrics });
           return;
         }
         const error = result?.error || stderr.trim() || `restore exited with code ${code}`;
         const friendlyError = friendlyRestoreError(error, normalized.quality);
         const waiting = /No matching resourceId or chunkId/i.test(error);
-        if (waiting) {
+        if (waiting && normalized.emitWaiting) {
           this.events.publish('download-waiting', input, jobId, {
             status: 'waiting',
             progress: 0,
             phase: '\u7b49\u5f85\u6c7d\u6c34\u751f\u6210\u7f13\u5b58',
             error: friendlyError,
           });
-          this.logger('restore-waiting-cache', { jobId, quality: normalized.quality });
+          this.logger('restore-waiting-cache', { jobId, quality: normalized.quality, waitMs: normalized.waitMs });
+          const waitingError = new Error(friendlyError);
+          waitingError.waiting = true;
+          reject(waitingError);
+          return;
+        }
+        if (waiting) {
+          this.logger('restore-quality-probe-miss', { jobId, quality: normalized.quality, waitMs: normalized.waitMs });
           const waitingError = new Error(friendlyError);
           waitingError.waiting = true;
           reject(waitingError);
@@ -224,7 +241,8 @@ class RestoreService {
     const runtime = this.runtime();
     const executable = runtime.ffmpeg || 'ffmpeg';
     const tempCover = this.writeCoverTemp(normalized);
-    const temporary = `${target}.qishui-tmp`;
+    const temporaryExtension = format.extension || this.path.extname(target).replace(/^\./, '') || 'm4a';
+    const temporary = `${target}.qishui-tmp.${temporaryExtension}`;
     const args = ['-y', '-i', input];
     if (tempCover) args.push('-i', tempCover);
     args.push('-map', '0:a:0');

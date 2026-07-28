@@ -2,16 +2,15 @@ const definitions = [
   { key: 'medium', label: '\u6807\u51c6\u97f3\u8d28', aliases: ['medium', 'standard'] },
   { key: 'higher', label: '\u9ad8\u97f3\u8d28', aliases: ['higher'] },
   { key: 'highest', label: '\u6781\u9ad8\u97f3\u8d28', aliases: ['highest'] },
-  { key: 'hi_res', label: 'Hi-Res\u97f3\u8d28', aliases: ['hi_res', 'hi-res', 'hires'] },
+  { key: 'hi_res', label: '\u5f55\u97f3\u5ba4\u97f3\u8d28', aliases: ['hi_res', 'hi-res', 'hires', 'studio'] },
   { key: 'lossless', label: '\u65e0\u635f\u97f3\u8d28', aliases: ['lossless', 'flac'] },
-  { key: 'spatial', label: '\u7a7a\u95f4\u97f3\u9891', aliases: ['spatial'] },
-  { key: 'adapt', label: '\u81ea\u9002\u5e94', aliases: ['adapt'] },
-  { key: 'adapt_lower', label: '\u81ea\u9002\u5e94\uff08\u4f4e\uff09', aliases: ['adapt_lower'] },
-  { key: 'adapt_lowest', label: '\u81ea\u9002\u5e94\uff08\u6700\u4f4e\uff09', aliases: ['adapt_lowest'] },
+  { key: 'spatial', label: '\u8d85\u6e05\u5168\u666f\u58f0', aliases: ['spatial', 'panorama', 'surround'] },
 ];
 
 const definitionByKey = new Map(definitions.map(item => [item.key, item]));
 const aliasToKey = new Map(definitions.flatMap(item => item.aliases.map(alias => [alias, item.key])));
+const qualityPriority = ['hi_res', 'spatial', 'lossless', 'highest', 'higher', 'medium'];
+const cacheOnlyQualityKeys = ['adapt', 'adapt_lower', 'adapt_lowest'];
 
 export function audioQualityOrder() {
   return definitions.map(item => item.key);
@@ -32,13 +31,23 @@ export function audioQualityLabel(value) {
 }
 
 export function audioQualityOptions(playable) {
-  const raw = Array.isArray(playable?.bit_rates)
-    ? playable.bit_rates.map(item => item?.quality).filter(Boolean)
-    : [];
-  const available = [...new Set(raw.map(normalizeAudioQuality))]
-    .filter(key => definitionByKey.has(key));
+  const available = availableAudioQualityKeys(playable);
   const keys = available.length ? available : audioQualityOrder();
   return keys.map(key => ({ key, label: audioQualityLabel(key) }));
+}
+
+export function availableAudioQualityKeys(playable) {
+  const sources = [
+    playable?.bit_rates,
+    playable?.track?.bit_rates,
+    playable?.song?.bit_rates,
+    playable?.media?.bit_rates,
+  ];
+  const raw = sources.flatMap(value => Array.isArray(value) ? value : [])
+    .map(item => item?.quality ?? item?.quality_key ?? item?.qualityKey ?? item?.value ?? item?.name)
+    .filter(Boolean);
+  return [...new Set(raw.map(normalizeAudioQuality))]
+    .filter(key => definitionByKey.has(key));
 }
 
 export function audioQualityMatches(actual, requested) {
@@ -47,12 +56,33 @@ export function audioQualityMatches(actual, requested) {
 
 export function bestAvailableAudioQuality(keys = []) {
   const available = new Set(keys.map(normalizeAudioQuality));
-  const preference = ['spatial', 'lossless', 'hi_res', 'highest', 'higher', 'medium', 'adapt', 'adapt_lower', 'adapt_lowest'];
-  return preference.find(key => available.has(key)) || '';
+  return qualityPriority.find(key => available.has(key)) || '';
 }
 
 export function fallbackAudioQuality(keys = [], strategy = 'highest') {
   const available = keys.map(normalizeAudioQuality);
   if (strategy === 'adaptive' && available.includes('adapt')) return 'adapt';
   return bestAvailableAudioQuality(available);
+}
+
+export function qualityFallbackChain(keys = [], requested = '', strategy = 'highest') {
+  const available = [...new Set(keys.map(normalizeAudioQuality).filter(key => (
+    definitionByKey.has(key) || cacheOnlyQualityKeys.includes(key)
+  )))];
+  if (!available.length) {
+    return strategy === 'highest'
+      ? qualityPriority.slice()
+      : [normalizeAudioQuality(requested)].filter(Boolean);
+  }
+  const ordered = [
+    ...qualityPriority.filter(key => available.includes(key)),
+    ...cacheOnlyQualityKeys.filter(key => available.includes(key)),
+  ];
+  const normalizedRequested = normalizeAudioQuality(requested);
+  if (!normalizedRequested || !ordered.includes(normalizedRequested)) return ordered;
+  const start = ordered.indexOf(normalizedRequested);
+  if (strategy === 'adaptive' && available.includes('adapt')) {
+    return ['adapt', ...ordered.filter(key => key !== 'adapt')];
+  }
+  return ordered.slice(start);
 }

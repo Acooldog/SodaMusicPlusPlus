@@ -88,7 +88,7 @@
     syncVisualStage();
     debugLog('visual-mode-changed', { mode: visualMode });
     showPluginToast(visualMode === visualModeKey
-      ? '\u5df2\u5207\u6362\u5230 Mineradio \u8f7b\u91cf\u6b4c\u8bcd\u6a21\u5f0f'
+      ? '\u5df2\u5207\u6362\u5230\u6b4c\u8bcd\u821e\u53f0'
       : '\u5df2\u6062\u590d\u6c7d\u6c34\u539f\u751f\u6b4c\u8bcd', true);
   }
 
@@ -146,7 +146,7 @@
     image.className = 'soda-plugin-visual-mode-image';
     image.appendChild(createModePlaceholder());
     const label = document.createElement('span');
-    label.textContent = 'Mineradio \u6b4c\u8bcd\u821e\u53f0';
+    label.textContent = '\u6b4c\u8bcd\u821e\u53f0';
     card.append(image, label);
     card.addEventListener('click', event => {
       event.stopPropagation();
@@ -210,7 +210,7 @@
       rhythmEffect.appendChild(option);
     });
     const backgroundPath = document.createElement('input');
-    backgroundPath.type = 'text';
+    backgroundPath.type = 'button';
     backgroundPath.value = visualSettings.backgroundPath;
     backgroundPath.spellcheck = false;
     const backgroundBlur = document.createElement('input');
@@ -243,7 +243,10 @@
     bindVisualSetting(lyricSize, 'lyricSize', Number);
     bindVisualSetting(particleCount, 'particleCount', Number);
     bindVisualSetting(rhythmEffect, 'rhythmEffect');
-    bindVisualSetting(backgroundPath, 'backgroundPath', value => String(value).trim());
+    backgroundPath.addEventListener('click', event => {
+      event.stopPropagation();
+      chooseCustomBackground();
+    });
     bindVisualSetting(backgroundBlur, 'backgroundBlur', Number);
     bindVisualSetting(nativeBackdrop, 'disableNativeLyricsBackdrop', value => value === 'disabled');
     settingsPanel.append(
@@ -257,7 +260,7 @@
       createVisualSettingRow('\u5927\u5c0f', lyricSize),
       createVisualSettingRow('\u7c92\u5b50\u6570\u91cf', particleCount),
       createVisualSettingRow('\u5f8b\u52a8\u6548\u679c', rhythmEffect),
-      createVisualSettingRow('\u80cc\u666f\u89c6\u9891', backgroundPath),
+      createVisualSettingRow('\u81ea\u5b9a\u4e49\u80cc\u666f', backgroundPath),
       createVisualSettingRow('\u80cc\u666f\u6a21\u7cca', backgroundBlur),
       createVisualSettingRow('\u6c7d\u6c34\u6b4c\u8bcd\u80cc\u666f\u906e\u7f69', nativeBackdrop),
       done,

@@ -16,6 +16,9 @@
       const line = document.createElement('div');
       line.className = 'soda-plugin-mineradio-reference-line soda-plugin-lyrics-stage-line';
       line.setAttribute('data-soda-plugin-lyrics-stage-line', '');
+      const content = document.createElement('span');
+      content.className = 'soda-plugin-lyrics-stage-line-content';
+      line.appendChild(content);
       visualLyricsStageViewport.appendChild(line);
       visualLyricsStageLines.push(line);
     }
@@ -55,8 +58,7 @@
 
   function visualLyricWindow(host) {
     const active = findActiveVisualLyric(host);
-    const knownActiveText = cleanVisualLyricText(active?.textContent)
-      || cleanVisualLyricText(lastPlayable?.title);
+    const knownActiveText = cleanVisualLyricText(active?.textContent);
     const entries = visualLyricCandidates(host);
     const indexedActive = entries.findIndex(entry => (
       entry.node === active || entry.text === knownActiveText
@@ -70,8 +72,7 @@
     }, 0);
     const activeIndex = indexedActive >= 0 ? indexedActive : centeredIndex;
     const activeText = cleanVisualLyricText(active?.textContent)
-      || entries[activeIndex]?.text
-      || cleanVisualLyricText(lastPlayable?.title);
+      || entries[activeIndex]?.text || '';
     const lines = [-2, -1, 0, 1, 2].map(offset => ({
       offset,
       text: entries[activeIndex + offset]?.text || (offset === 0 ? activeText : ''),
@@ -79,16 +80,24 @@
     return { activeText, lines, entries };
   }
 
+  function hasRenderableVisualLyrics(host) {
+    if (!host) return false;
+    const windowState = visualLyricWindow(host);
+    return Boolean(windowState.activeText) && windowState.entries.length > 0;
+  }
+
   function renderVisualLyricsStage(host, now, audioState = {}) {
     const surface = ensureVisualLyricsStage();
     const rect = host?.getBoundingClientRect();
     if (!rect?.width || !rect?.height) return;
     visualLyricsStageHost = host;
-    surface.style.left = `${Math.round(rect.left)}px`;
-    surface.style.top = `${Math.round(rect.top)}px`;
-    surface.style.width = `${Math.round(rect.width)}px`;
-    surface.style.height = `${Math.round(rect.height)}px`;
-    surface.style.transform = `translate3d(${Math.round(visualSettings.lyricsX)}px, ${Math.round(visualSettings.lyricsY)}px, 0)`;
+    surface.style.left = `${rect.left.toFixed(2)}px`;
+    surface.style.top = `${rect.top.toFixed(2)}px`;
+    const width = Number(visualSettings.lyricsWidth) > 0 ? Number(visualSettings.lyricsWidth) : rect.width;
+    const height = Number(visualSettings.lyricsHeight) > 0 ? Number(visualSettings.lyricsHeight) : rect.height;
+    surface.style.width = `${width.toFixed(2)}px`;
+    surface.style.height = `${height.toFixed(2)}px`;
+    surface.style.transform = `translate3d(${Number(visualSettings.lyricsX || 0).toFixed(2)}px, ${Number(visualSettings.lyricsY || 0).toFixed(2)}px, 0)`;
     surface.style.setProperty('--soda-plugin-lyrics-stage-size', `${Math.max(16, Math.min(96, Number(visualSettings.lyricSize) || 30))}px`);
     const lyricWindow = visualLyricWindow(host);
     const diagnostics = {
@@ -128,9 +137,14 @@
         window.setTimeout(() => activeLine.classList.remove('soda-plugin-mineradio-reference-line-enter'), 900);
       }
     }
-    const lineHeight = Math.max(28, Math.min(76, rect.height * 0.19));
-    const beat = Math.max(0, Math.min(1.2, audioState.beat || 0));
-    const pulse = Math.max(0, Math.min(1.2, audioState.pulse || 0));
+    const lineHeight = Math.max(28, Math.min(76, height * 0.19));
+    const slotHeight = Math.max(48, Math.min(132, lineHeight * 1.8));
+    const beatInput = Math.max(0, Math.min(1.2, audioState.beat || 0));
+    const pulseInput = Math.max(0, Math.min(1.2, audioState.pulse || 0));
+    visualLyricsStageBeat += (beatInput - visualLyricsStageBeat) * 0.18;
+    visualLyricsStagePulse += (pulseInput - visualLyricsStagePulse) * 0.16;
+    const beat = visualLyricsStageBeat;
+    const pulse = visualLyricsStagePulse;
     const time = now * 0.001;
     const sweep = Math.max(0, Math.min(1, (now - visualLyricsStageStartedAt) / 2200));
     lyricWindow.lines.forEach((entry, index) => {
@@ -138,15 +152,19 @@
       const distance = entry.offset;
       const visibility = entry.text ? (distance === 0 ? 1 : Math.max(0.12, 0.52 - Math.abs(distance) * 0.14)) : 0;
       const bob = distance === 0
-        ? Math.sin(time * 1.8) * (3 + beat * 16) - beat * 16
+        ? Math.sin(time * 1.8) * (1.5 + beat * 6) - beat * 8
         : Math.sin(time * 0.9 + index) * 1.2;
-      const scale = distance === 0 ? 1 + beat * 0.09 + pulse * 0.04 : 0.78 + (2 - Math.abs(distance)) * 0.07;
-      line.textContent = entry.text;
+      const scale = distance === 0 ? 1 + beat * 0.045 + pulse * 0.02 : 0.78 + (2 - Math.abs(distance)) * 0.07;
+      const content = line.querySelector('.soda-plugin-lyrics-stage-line-content');
+      if (content) content.textContent = entry.text;
+      else line.textContent = entry.text;
       line.hidden = !entry.text;
       line.dataset.sodaPluginLyricsStagePosition = String(distance);
       line.dataset.sodaPluginLyricsStageActive = String(distance === 0);
       line.style.opacity = String(visibility);
-      line.style.transform = `translate3d(0, calc(-50% + ${Math.round(distance * lineHeight + bob)}px), 0) scale(${scale.toFixed(3)})`;
+      line.style.setProperty('--soda-plugin-lyrics-stage-line-height', `${Math.round(lineHeight)}px`);
+      line.style.setProperty('--soda-plugin-lyrics-stage-slot-height', `${Math.round(slotHeight)}px`);
+      line.style.transform = `translate3d(0, calc(-50% + ${(distance * lineHeight + bob).toFixed(2)}px), 0) scale(${scale.toFixed(3)})`;
       line.style.setProperty('--soda-plugin-mineradio-line-progress', `${(sweep * 100).toFixed(2)}%`);
     });
   }
@@ -180,6 +198,8 @@
     visualLyricsStageLines = [];
     visualLyricsStageText = '';
     visualLyricsStageStartedAt = 0;
+    visualLyricsStageBeat = 0;
+    visualLyricsStagePulse = 0;
   }
 
   function syncVisualLyricsStage(now = performance.now(), audioState = {}) {

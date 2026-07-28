@@ -6,9 +6,12 @@
     let downloadSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="download"]`);
     let playerSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="player"]`);
     let authorSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="author"]`);
+    let versionSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="version"]`);
     const staleSections = [...ui.menu.querySelectorAll(`[${sectionMarker}]`)].filter(section => (
       section.getAttribute('data-soda-plugin-version') !== version
       || !section.hasAttribute('data-soda-plugin-section')
+      || (section.dataset.sodaPluginSection === 'download'
+        && section.querySelector('[data-soda-plugin-row="version"]'))
       || (section.dataset.sodaPluginSection === 'player'
         && section.querySelector('[data-soda-plugin-media]'))
     ));
@@ -20,14 +23,18 @@
       || createPluginPlayerSection();
     authorSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="author"]`)
       || createPluginAuthorSection();
+    versionSection = ui.menu.querySelector(`[${sectionMarker}][data-soda-plugin-section="version"]`)
+      || createPluginVersionSection();
     if (!downloadSection.isConnected) ui.menu.appendChild(downloadSection);
     if (!playerSection.isConnected) ui.menu.appendChild(playerSection);
     if (!authorSection.isConnected) ui.menu.appendChild(authorSection);
+    if (!versionSection.isConnected) ui.menu.appendChild(versionSection);
 
     const navEntries = [
       ['plugin', '\u63d2\u4ef6', downloadSection],
       ['player', '\u63d2\u4ef6-\u64ad\u653e\u5668', playerSection],
       ['author', '\u63d2\u4ef6-\u5173\u4e8e\u4f5c\u8005', authorSection],
+      ['version', '\u63d2\u4ef6-\u7248\u672c\u53f7', versionSection],
     ];
     navEntries.forEach(([key, label, section]) => {
       let navItem = ui.nav.querySelector(`[${navMarker}][data-soda-plugin-nav-key="${key}"]`);
@@ -47,8 +54,11 @@
     });
     bindSettingsRows(downloadSection);
     bindSettingsRows(playerSection);
+    bindSettingsRows(versionSection);
     bindAuthorSettingsRows(authorSection);
+    updateSettingValues(downloadSection);
     updateSettingValues(playerSection);
+    updateSettingValues(versionSection);
     if (!bridgeStatusTimer) {
       refreshBridgeStatus(downloadSection);
       bridgeStatusTimer = window.setInterval(() => refreshBridgeStatus(downloadSection), 5000);
