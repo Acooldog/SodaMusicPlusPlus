@@ -4,7 +4,8 @@
       : undefined;
     const candidates = [...document.querySelectorAll('img[src], img[currentSrc]')]
       .filter(element => {
-        if (!element || element.closest('.bottom-player') || element.closest(`[${visualDrawerMarker}]`)) return false;
+        if (!element || element.classList.contains('soda-plugin-virtual-cover-anchor')
+          || element.closest('.bottom-player') || element.closest(`[${visualDrawerMarker}]`)) return false;
         const rect = element.getBoundingClientRect();
         const style = window.getComputedStyle(element);
         const ratio = rect.width / Math.max(1, rect.height);
@@ -15,7 +16,10 @@
           && style.display !== 'none'
           && (style.visibility !== 'hidden' || element === visualCoveredImage);
       });
-    if (!candidates.length) return cachedCover;
+    if (!candidates.length) {
+      if (cachedCover?.isConnected) return cachedCover;
+      return ensureVisualVirtualCoverAnchor(host);
+    }
     return candidates.sort((left, right) => {
       const leftRect = left.getBoundingClientRect();
       const rightRect = right.getBoundingClientRect();
@@ -117,6 +121,58 @@
     [...visualCoverInlineStyleSnapshots.keys()]
       .filter(node => !preservedNodes.has(node))
       .forEach(node => setVisualCoverNodeHidden(node, false));
+  }
+
+  function visualPlaybackCoverSource() {
+    const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
+    const playerImage = [...document.querySelectorAll('.bottom-player img[src], [class*="bottom-player"] img[src]')]
+      .find(image => image.currentSrc || image.src);
+    const playable = playableFromElement(player) || lastPlayable;
+    return playerImage?.currentSrc || playerImage?.src || (playable ? coverUrl(playable, 1024) : '');
+  }
+
+  function ensureVisualVirtualCoverAnchor(host) {
+    const source = visualPlaybackCoverSource();
+    const hostRect = host?.getBoundingClientRect();
+    if (!source || !hostRect?.width || !hostRect.height) {
+      debugLogThrottled('visual-cover-anchor-unavailable', {
+        source: Boolean(source),
+        host: describeElement(host),
+      }, 1800, 'visual-cover-anchor-unavailable');
+      return undefined;
+    }
+    if (!visualVirtualCoverAnchor || !visualVirtualCoverAnchor.isConnected) {
+      visualVirtualCoverAnchor = document.createElement('img');
+      visualVirtualCoverAnchor.className = 'soda-plugin-virtual-cover-anchor';
+      visualVirtualCoverAnchor.alt = '';
+      visualVirtualCoverAnchor.setAttribute('aria-hidden', 'true');
+      visualVirtualCoverAnchor.style.position = 'fixed';
+      visualVirtualCoverAnchor.style.zIndex = '-1';
+      visualVirtualCoverAnchor.style.opacity = '0';
+      visualVirtualCoverAnchor.style.visibility = 'hidden';
+      visualVirtualCoverAnchor.style.pointerEvents = 'none';
+      visualVirtualCoverAnchor.style.objectFit = 'cover';
+      document.body.appendChild(visualVirtualCoverAnchor);
+    }
+    const size = Math.max(180, Math.min(360, hostRect.height * 0.54, hostRect.width * 0.34));
+    const left = hostRect.left + Math.max(12, hostRect.width * 0.08);
+    const top = hostRect.top + Math.max(12, (hostRect.height - size) * 0.26);
+    visualVirtualCoverAnchor.style.left = `${Math.round(left)}px`;
+    visualVirtualCoverAnchor.style.top = `${Math.round(top)}px`;
+    visualVirtualCoverAnchor.style.width = `${Math.round(size)}px`;
+    visualVirtualCoverAnchor.style.height = `${Math.round(size)}px`;
+    if (visualVirtualCoverAnchor.src !== source) visualVirtualCoverAnchor.src = source;
+    debugLogThrottled('visual-cover-anchor-created', {
+      source,
+      host: describeElement(host),
+      rect: { left: Math.round(left), top: Math.round(top), size: Math.round(size) },
+    }, 1800, 'visual-cover-anchor-created');
+    return visualVirtualCoverAnchor;
+  }
+
+  function removeVisualVirtualCoverAnchor() {
+    visualVirtualCoverAnchor?.remove();
+    visualVirtualCoverAnchor = undefined;
   }
 
   function visualCoverContextNodes() {

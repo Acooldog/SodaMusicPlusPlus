@@ -129,6 +129,7 @@
     clearVisualNoLyricsState();
     setVisualCoverSourceHidden(false);
     restoreLegacyVisualCoverNodes();
+    removeVisualVirtualCoverAnchor();
     visualCoveredImage = undefined;
     visualStageCoverElement = undefined;
     visualCoverContainer = undefined;

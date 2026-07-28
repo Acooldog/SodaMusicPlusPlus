@@ -22,7 +22,7 @@
   function locatePlaylistContext() {
     if (!state.enabled) return undefined;
     if (document.body.classList.contains('soda-plugin-download-page-open')) return undefined;
-    const heading = [...document.querySelectorAll('button, .button, [role="button"]')]
+    let heading = [...document.querySelectorAll('button, .button, [role="button"]')]
       .filter(node => {
         const rect = node.getBoundingClientRect();
         const style = window.getComputedStyle(node);
@@ -30,7 +30,14 @@
           && style.display !== 'none' && style.visibility !== 'hidden';
       })
       .find(node => /^播放全部/.test(String(node.textContent || '').trim()));
-    if (!heading) return undefined;
+    if (!heading) {
+      heading = [...document.querySelectorAll('button, .button, [role="button"]')]
+        .find(node => /^\u64ad\u653e\u5168\u90e8/.test(String(node.textContent || '').trim()));
+    }
+    if (!heading) {
+      debugLogThrottled('batch-playlist-heading-missing', {}, 1600, 'batch-playlist-heading-missing');
+      return undefined;
+    }
     const navigation = activeNavigationText();
     if (['\u5386\u53f2\u64ad\u653e', '\u63a8\u8350', '\u542c\u6b4c\u6a21\u5f0f', '\u641c\u7d22', '\u4e0b\u8f7d\u5217\u8868']
       .some(label => navigation.includes(label))) return undefined;
@@ -78,8 +85,12 @@
   }
 
   function createSelectAll(rows, scope) {
-    const header = [...scope.querySelectorAll('.header, .table-header, .row')]
+    let header = [...scope.querySelectorAll('.header, .table-header, .row')]
       .find(node => /歌曲|歌手|专辑|时长/.test(String(node.textContent || '')) && !rows.includes(node));
+    if (!header) {
+      header = [...scope.querySelectorAll('.header, .table-header, .row')]
+        .find(node => /\u6b4c\u66f2|\u6b4c\u624b|\u4e13\u8f91|\u65f6\u957f/.test(String(node.textContent || '')) && !rows.includes(node));
+    }
     const anchor = header?.querySelector('.index, .col.index, [class*="index"]')
       || [...scope.querySelectorAll('.col, [class*="header"]')]
         .find(node => /^#?$/.test(String(node.textContent || '').trim()));
@@ -168,5 +179,16 @@
     context.rows.forEach(createCheckbox);
     createSelectAll(context.rows, context.scope);
     createBatchButton(locatePlaylistOverflow(context));
-    if (batchDownloadButton) batchDownloadButton.disabled = selectedBatchRows().length === 0;
+    const selected = selectedBatchRows().length;
+    if (batchDownloadButton) {
+      batchDownloadButton.disabled = selected === 0;
+      batchDownloadButton.setAttribute('aria-disabled', selected === 0 ? 'true' : 'false');
+    }
+    debugLogThrottled('batch-controls-sync', {
+      scope: describeElement(context.scope),
+      rows: context.rows.length,
+      selected,
+      hasButton: Boolean(batchDownloadButton),
+      buttonDisabled: batchDownloadButton?.disabled ?? true,
+    }, 1400, 'batch-controls-sync');
   }

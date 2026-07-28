@@ -111,7 +111,8 @@
     visualCoveredImage = coverElement;
     visualCoverContainer = coverContainer;
     resizeVisualStage();
-    const playableSource = lastPlayable ? coverUrl(lastPlayable, 640) : '';
+    const isVirtualCover = coverElement.classList.contains('soda-plugin-virtual-cover-anchor');
+    const playableSource = !isVirtualCover && lastPlayable ? coverUrl(lastPlayable, 640) : '';
     const domSource = coverElement.currentSrc || coverElement.src || '';
     const source = playableSource || domSource;
     const canReuseDomImage = source === domSource;
@@ -124,6 +125,7 @@
       domSource,
       playableSource,
       domImageReady,
+      isVirtualCover,
       image: describeElement(coverElement),
     }, 1800, 'visual-cover-source-resolve');
     if (source) {

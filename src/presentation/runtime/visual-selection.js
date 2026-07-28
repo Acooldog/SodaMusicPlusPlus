@@ -65,18 +65,25 @@
 
   function clickVisualNativeLike() {
     const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
-    const button = [...(player?.querySelectorAll('button, [role="button"], [aria-label], [title]') || [])]
+    const roots = [...new Set([player, visibleLyricsHost(), document.body].filter(Boolean))];
+    const button = roots.flatMap(root => [...root.querySelectorAll('button, [role="button"], [aria-label], [title], [class*="icon"], [class*="action"], [class*="collect"], [class*="favorite"], [class*="like"], [data-testid*="like"]')])
       .filter(node => {
         const marker = [
           node.getAttribute('aria-label'),
           node.getAttribute('title'),
           node.className,
           node.textContent,
+          componentProp(node, 'icon'),
         ].filter(Boolean).join(' ').toLowerCase();
         return /like|favorite|喜欢|点赞|收藏/.test(marker)
           && !/more|ellipsis|overflow|菜单/.test(marker);
       })[0];
-    if (!button) return false;
+    if (!button) {
+      debugLog('lyrics-blank-double-click-like-missing', {
+        player: describeElement(player),
+      });
+      return false;
+    }
     button.click();
     debugLog('lyrics-blank-double-click-like', { button: describeElement(button) });
     return true;
@@ -84,9 +91,10 @@
 
   function handleVisualLyricsDoubleClick(event) {
     if (visualMode !== visualModeKey || visualFullscreenTarget || visualSelectedElement
-      || isSodaListeningMode() || !visualLyricsStageSurface?.isConnected) return;
-    const rect = visualLyricsStageSurface.getBoundingClientRect();
-    if (!selectionContainsPoint(rect, event.clientX, event.clientY)
+      || !visualLyricsStageSurface?.isConnected) return;
+    const bounds = [visualLyricsStageSurface, visibleLyricsHost()].filter(Boolean)
+      .map(node => node.getBoundingClientRect());
+    if (!bounds.some(rect => selectionContainsPoint(rect, event.clientX, event.clientY))
       || visualLyricsActiveLineContainsPoint(event.clientX, event.clientY)) return;
     if (clickVisualNativeLike()) {
       event.preventDefault();
