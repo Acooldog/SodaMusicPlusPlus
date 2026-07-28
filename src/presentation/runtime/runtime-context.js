@@ -1,4 +1,4 @@
-  const version = '1.0.0.0';
+  const version = '1.0.0';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
