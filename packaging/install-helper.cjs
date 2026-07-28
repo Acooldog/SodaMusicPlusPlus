@@ -6,6 +6,8 @@ const path = require('path');
 const asar = require(path.join(__dirname, 'tools', 'node_modules', '@electron', 'asar', 'lib', 'asar.js'));
 
 function chooseAsar(root) {
+  const activeAsar = chooseLauncherAsar(root);
+  if (activeAsar) return activeAsar;
   const candidates = [];
   const packages = path.join(root, 'Packages');
   if (fs.existsSync(packages)) {
@@ -17,6 +19,26 @@ function chooseAsar(root) {
   const appAsar = path.join(root, 'resources', 'app.asar');
   if (fs.existsSync(appAsar)) candidates.push(appAsar);
   return candidates.sort((left, right) => fs.statSync(right).mtimeMs - fs.statSync(left).mtimeMs)[0];
+}
+
+function chooseLauncherAsar(root) {
+  const versionRoots = fs.readdirSync(root, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => path.join(root, entry.name));
+  for (const versionRoot of versionRoots) {
+    const configPath = path.join(versionRoot, 'launcher_config.json');
+    if (!fs.existsSync(configPath)) continue;
+    try {
+      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+      const currentPath = String(config.cur_path || '').trim();
+      if (!currentPath || path.basename(versionRoot) !== currentPath) continue;
+      const candidate = path.join(versionRoot, 'resources', 'main.asar');
+      if (fs.existsSync(candidate)) return candidate;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
 }
 
 function packageRoot(asarPath) {
