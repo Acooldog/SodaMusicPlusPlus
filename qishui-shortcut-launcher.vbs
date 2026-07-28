@@ -8,7 +8,7 @@ scriptRoot = fso.GetParentFolderName(WScript.ScriptFullName)
 node = fso.BuildPath(scriptRoot, "tools\node.exe")
 If Not fso.FileExists(node) Then node = "C:\Program Files\nodejs\node.exe"
 bridge = fso.BuildPath(scriptRoot, "bridge\entry.js")
-sodaRoot = fso.GetParentFolderName(scriptRoot)
+sodaRoot = ResolveSodaRoot(fso, scriptRoot)
 launcher = fso.BuildPath(sodaRoot, "SodaMusicLauncher.exe")
 devtoolsSwitch = "--dangerously-enable-top-secret-devtool"
 appPathSwitch = "--app-path=""" & ResolveAppPath(fso, sodaRoot) & """"
@@ -20,6 +20,21 @@ If fso.FileExists(node) And fso.FileExists(bridge) Then
 End If
 shell.CurrentDirectory = sodaRoot
 If fso.FileExists(launcher) Then shell.Run """" & launcher & """ " & devtoolsSwitch & " " & appPathSwitch, 1, False
+
+Function ResolveSodaRoot(fileSystem, root)
+  Dim parentRoot, installedRoot
+  parentRoot = fileSystem.GetParentFolderName(root)
+  If fileSystem.FileExists(fileSystem.BuildPath(parentRoot, "SodaMusicLauncher.exe")) Then
+    ResolveSodaRoot = parentRoot
+    Exit Function
+  End If
+  installedRoot = "M:\Soda Music"
+  If fileSystem.FileExists(fileSystem.BuildPath(installedRoot, "SodaMusicLauncher.exe")) Then
+    ResolveSodaRoot = installedRoot
+    Exit Function
+  End If
+  ResolveSodaRoot = parentRoot
+End Function
 
 Function ResolveAppPath(fileSystem, root)
   Dim folder, configPath, content, matcher, matches, currentPath, candidate, configFile

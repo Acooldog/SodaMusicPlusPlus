@@ -6,6 +6,8 @@ const path = require('path');
 const asar = require(path.join(__dirname, 'tools', 'node_modules', '@electron', 'asar', 'lib', 'asar.js'));
 
 function chooseAsar(root) {
+  const packageAsar = choosePackageAsar(root);
+  if (packageAsar) return packageAsar;
   const activeAsar = chooseLauncherAsar(root);
   if (activeAsar) return activeAsar;
   const candidates = [];
@@ -19,6 +21,20 @@ function chooseAsar(root) {
   const appAsar = path.join(root, 'resources', 'app.asar');
   if (fs.existsSync(appAsar)) candidates.push(appAsar);
   return candidates.sort((left, right) => fs.statSync(right).mtimeMs - fs.statSync(left).mtimeMs)[0];
+}
+
+function choosePackageAsar(root) {
+  const configPath = path.join(root, 'Packages', 'config.json');
+  if (!fs.existsSync(configPath)) return undefined;
+  try {
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const latestVersion = String(config.latestVersion || '').trim();
+    if (!latestVersion) return undefined;
+    const candidate = path.join(root, 'Packages', latestVersion, 'main.asar');
+    return fs.existsSync(candidate) ? candidate : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function chooseLauncherAsar(root) {
@@ -47,7 +63,7 @@ function packageRoot(asarPath) {
     : path.dirname(asarPath);
 }
 
-function resolveActiveVersionRoot(root) {
+function resolveActiveShellRoot(root) {
   const versionRoots = fs.readdirSync(root, { withFileTypes: true })
     .filter(entry => entry.isDirectory())
     .map(entry => path.join(root, entry.name));
@@ -76,7 +92,7 @@ async function install(sodaRoot) {
     fs.mkdirSync(assets, { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'soda-plugin-poc.js'), path.join(assets, 'soda-plugin-poc.js'));
     fs.copyFileSync(path.join(__dirname, 'soda-plugin-poc.css'), path.join(assets, 'soda-plugin-poc.css'));
-    const versionRoot = resolveActiveVersionRoot(sodaRoot);
+    const versionRoot = packageRoot(asarPath);
     for (const file of fs.readdirSync(__dirname).filter(name => name.startsWith('soda-plugin-'))) {
       fs.copyFileSync(path.join(__dirname, file), path.join(versionRoot, file));
     }
@@ -92,7 +108,7 @@ async function install(sodaRoot) {
       asarPath,
       backup,
       versionRoot,
-      appPath: path.join(versionRoot, 'resources', 'app.asar'),
+      appPath: path.join(resolveActiveShellRoot(sodaRoot), 'resources', 'app.asar'),
     }, null, 2));
     console.log(`已安装到: ${sodaRoot}`);
   } finally {
