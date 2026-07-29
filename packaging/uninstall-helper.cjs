@@ -26,18 +26,31 @@ function assertManifestPaths(sodaRoot, pluginRoot, manifest) {
 function stopPluginProcesses(sodaRoot, pluginRoot) {
   const escapedSodaRoot = sodaRoot.replace(/'/g, "''");
   const escapedRoot = pluginRoot.replace(/'/g, "''");
+  const callerPid = process.pid;
+  const parentPid = process.ppid;
   const script = [
     `$sodaRoot = '${escapedSodaRoot}'`,
     `$pluginRoot = '${escapedRoot}'`,
-    '$bridgePattern = [Regex]::Escape($pluginRoot) + ".*bridge[\\\\/]entry\\.js"',
+    `$callerPid = ${callerPid}`,
+    `$parentPid = ${parentPid}`,
     '$sodaPattern = "^" + [Regex]::Escape($sodaRoot)',
-    'Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |',
+    '$processIds = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |',
     '  Where-Object {',
-    '    ($_.CommandLine -and $_.CommandLine -match $bridgePattern) -or',
-    '    (($_.Name -in @("SodaMusic.exe", "SodaMusicLauncher.exe")) -and $_.ExecutablePath -match $sodaPattern)',
+    '    ($_.ProcessId -ne $PID) -and ($_.ProcessId -ne $callerPid) -and ($_.ProcessId -ne $parentPid) -and',
+    '    ((($_.Name -in @("SodaMusic.exe", "SodaMusicLauncher.exe")) -and $_.ExecutablePath -match $sodaPattern) -or',
+    '     ($_.ExecutablePath -and $_.ExecutablePath -match [Regex]::Escape($pluginRoot)) -or',
+    '     ($_.CommandLine -and $_.CommandLine -match [Regex]::Escape($pluginRoot)))',
     '  } |',
-    '  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }',
-  ].join(' ');
+    '  Select-Object -ExpandProperty ProcessId)',
+    '$processIds | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }',
+    '$remaining = @()',
+    'for ($attempt = 0; $attempt -lt 20; $attempt++) {',
+    '  $remaining = @($processIds | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })',
+    '  if ($remaining.Count -eq 0) { exit 0 }',
+    '  Start-Sleep -Milliseconds 250',
+    '}',
+    'if ($remaining.Count -gt 0) { exit 1 }',
+  ].join('\n');
   try {
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
       stdio: 'ignore',
