@@ -29,7 +29,15 @@
       candidates.push(runtime.path.join(executableDir, '..', 'QiShuiMusicPlugins', 'qishui-start-bridge.vbs'));
     }
     const resolved = candidates.find(candidate => runtime?.fs?.existsSync(candidate));
-    if (resolved) return `file:///${resolved.replace(/\\/g, '/')}`;
+    if (resolved) {
+      const url = `file:///${resolved.replace(/\\/g, '/')}`;
+      debugLog('bridge-launcher-resolved', { url, source: 'runtime' });
+      return url;
+    }
+    debugLog('bridge-launcher-fallback', {
+      url: localBridgeLauncherFallbackUrl,
+      runtimeAvailable: Boolean(runtime),
+    });
     return localBridgeLauncherFallbackUrl;
   }
 
@@ -160,12 +168,18 @@
           arguments: [url],
           callbacks: {},
         });
+        debugLog('external-url-request', { url, transport: 'utils.openUrl' });
         return true;
-      } catch (_) {}
+      } catch (error) {
+        debugLog('external-url-transport-error', { url, message: error?.message || String(error) });
+      }
     }
     try {
-      return Boolean(window.open(url, '_blank', 'noopener,noreferrer'));
-    } catch (_) {
+      const opened = Boolean(window.open(url, '_blank', 'noopener,noreferrer'));
+      debugLog('external-url-window-request', { url, opened });
+      return opened;
+    } catch (error) {
+      debugLog('external-url-window-error', { url, message: error?.message || String(error) });
       return false;
     }
   }
@@ -209,6 +223,10 @@
     updateSettingValues(section);
     const runtime = getNodeRuntime();
     const bridge = resolvePackagedBridge(runtime);
+    debugLog('bridge-start-request', {
+      runtimeAvailable: Boolean(runtime),
+      packagedBridge: bridge ? { node: bridge.node, entry: bridge.entry } : null,
+    });
     let started = false;
     if (bridge) {
       stopPackagedBridge(runtime, bridge.pluginRoot);

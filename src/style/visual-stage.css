@@ -219,6 +219,10 @@
   transition: opacity 180ms ease;
 }
 
+.soda-plugin-lyrics-stage-viewport.is-shifting .soda-plugin-lyrics-stage-line {
+  transition: opacity 180ms ease, transform 520ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
 .soda-plugin-lyrics-stage-line-content {
   display: inline-block;
   max-width: 100%;

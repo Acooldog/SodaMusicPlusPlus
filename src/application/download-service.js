@@ -77,7 +77,7 @@ export function createDownloadApplicationService(deps) {
       deps.render();
       deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
       let lyricsText = '';
-      const coverData = await deps.getCoverData?.(playable, row) || '';
+      let coverData = await deps.getCoverData?.(playable, row) || '';
       if (coverData) deps.update(jobId, { coverData });
       let attemptedQuality = selectedQuality;
       let finalError;
@@ -97,6 +97,16 @@ export function createDownloadApplicationService(deps) {
           });
           const result = await serializeNativeTask(jobId, async () => {
             await deps.cache.prepare(playable, row, attemptedQuality);
+            if (!coverData) {
+              coverData = await deps.getCoverData?.(playable, row) || '';
+              if (coverData) deps.update(jobId, { coverData });
+              deps.log(coverData ? 'cover-retry-success' : 'cover-retry-missing', {
+                jobId,
+                title,
+                trackId: playable.id || playable.track?.id || '',
+                quality: attemptedQuality,
+              });
+            }
             if (!lyricsText) {
               lyricsText = await deps.getLyrics?.(playable, row) || '';
               deps.log(lyricsText ? 'lyrics-source' : 'lyrics-missing', {

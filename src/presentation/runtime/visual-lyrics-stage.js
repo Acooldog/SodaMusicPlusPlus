@@ -115,6 +115,8 @@
       debugLog('visual-lyrics-stage-render', diagnostics);
     }
     if (lyricWindow.activeText !== visualLyricsStageText) {
+      visualLyricsStageViewport?.classList.add('is-shifting');
+      window.setTimeout(() => visualLyricsStageViewport?.classList.remove('is-shifting'), 560);
       if (visualLyricsStageText && visualLyricsStageViewport) {
         visualLyricsStageExitLine?.remove();
         visualLyricsStageExitLine = document.createElement('div');
