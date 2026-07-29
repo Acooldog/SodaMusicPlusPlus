@@ -7,6 +7,7 @@
     batchDownloadButton?.remove();
     batchSelectAll?.remove();
     document.querySelectorAll('[data-soda-plugin-batch-checkbox]').forEach(node => node.remove());
+    document.querySelectorAll('[data-soda-plugin-batch-select-cell]').forEach(node => node.remove());
     batchDownloadButton = undefined;
     batchDownloadAnchor = undefined;
     batchSelectAll = undefined;
@@ -98,9 +99,25 @@
     return (batchContext?.rows || []).filter(rowChecked);
   }
 
+  function ensureBatchSelectCell(container, anchor) {
+    if (!container || !anchor) return undefined;
+    let cell = container.querySelector(':scope > [data-soda-plugin-batch-select-cell]');
+    if (!cell) {
+      cell = document.createElement('div');
+      cell.className = 'col soda-plugin-batch-select-cell';
+      cell.setAttribute('data-soda-plugin-batch-select-cell', '');
+    }
+    if (cell.parentElement !== container || cell.nextElementSibling !== anchor) {
+      container.insertBefore(cell, anchor);
+    }
+    return cell;
+  }
+
   function createCheckbox(row) {
     const anchor = row.querySelector('.col.pick, .col.index, .index') || row.firstElementChild;
     if (!anchor) return;
+    const cell = ensureBatchSelectCell(row, anchor);
+    if (!cell) return;
     let checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
     if (!checkbox) {
       checkbox = document.createElement('input');
@@ -117,7 +134,7 @@
         syncBatchDownloadControls();
       });
     }
-    if (checkbox.parentElement !== anchor) anchor.prepend(checkbox);
+    if (checkbox.parentElement !== cell) cell.appendChild(checkbox);
   }
 
   function createSelectAll(rows, scope) {
@@ -137,7 +154,10 @@
       return;
     }
     if (!header) header = anchor.closest('.row, .header, .table-header') || anchor.parentElement;
-    if (!batchSelectAll || !batchSelectAll.isConnected || batchSelectAll.parentElement !== anchor) {
+    const container = anchor.closest('.row, .header, .table-header') || header;
+    const cell = ensureBatchSelectCell(container, anchor);
+    if (!cell) return;
+    if (!batchSelectAll || !batchSelectAll.isConnected || batchSelectAll.parentElement !== cell) {
       batchSelectAll?.remove();
       batchSelectAll = header.querySelector('[data-soda-plugin-batch-select-all]') || document.createElement('input');
       batchSelectAll.type = 'checkbox';
@@ -152,7 +172,7 @@
         });
         syncBatchDownloadControls();
       });
-      anchor.prepend(batchSelectAll);
+      cell.appendChild(batchSelectAll);
     }
     const selected = selectedBatchRows().length;
     batchSelectAll.checked = rows.length > 0 && selected === rows.length;

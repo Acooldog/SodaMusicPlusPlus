@@ -114,7 +114,7 @@
     const isVirtualCover = coverElement.classList.contains('soda-plugin-virtual-cover-anchor');
     const domSource = coverElement.currentSrc || coverElement.src || '';
     const playableSource = !isVirtualCover && lastPlayable ? coverUrl(lastPlayable, 640) : '';
-    const source = domSource || playableSource;
+    const source = playableSource || domSource;
     const canReuseDomImage = source === domSource;
     const domImageReady = canReuseDomImage
       && coverElement.tagName === 'IMG'

@@ -61,7 +61,16 @@
 }
 
 .soda-plugin-lyrics-player-expanded .track {
+  position: absolute !important;
+  z-index: 4 !important;
+  left: 12px !important;
+  bottom: 8px !important;
   display: flex !important;
+  width: min(360px, 31vw) !important;
+  min-width: 230px !important;
+  height: 56px !important;
+  align-items: center !important;
+  overflow: visible !important;
   visibility: visible !important;
   opacity: 1 !important;
 }
@@ -92,6 +101,11 @@
 .soda-plugin-lyrics-player-expanded [class*="Cover"] {
   visibility: visible !important;
   opacity: 1 !important;
+}
+
+.soda-plugin-lyrics-player-expanded .controls.actions-left {
+  left: calc(12px + min(360px, 31vw)) !important;
+  bottom: 8px !important;
 }
 
 .soda-plugin-native-lyrics-suppressed [class*="lyric"],

@@ -64,37 +64,63 @@
       || (!row && (player?.querySelector('img[src], img[currentSrc]')
         || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')));
     const imageSource = image?.currentSrc || image?.src || '';
-    const source = imageSource || coverUrl(playable, 1024) || '';
-    if (!source || source.startsWith('data:image/')) return source;
-    try {
-      const response = await fetch(source);
-      if (response.ok) {
-        const buffer = new Uint8Array(await response.arrayBuffer());
-        let binary = '';
-        for (let offset = 0; offset < buffer.length; offset += 8192) {
-          binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
+    const playableSource = coverUrl(playable, 1024) || '';
+    const sources = [...new Set([playableSource, imageSource].filter(Boolean))];
+    for (const source of sources) {
+      if (source.startsWith('data:image/')) return source;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await fetch(source);
+          const contentType = response.headers.get('content-type') || '';
+          const isErrorPayload = /^(?:text\/|application\/(?:json|html))/i.test(contentType);
+          if (!response.ok || isErrorPayload) {
+            debugLog('cover-read-http-error', { source, status: response.status, contentType, attempt: attempt + 1 });
+            if (attempt === 0) await delay(250);
+            continue;
+          }
+          const buffer = new Uint8Array(await response.arrayBuffer());
+          if (!buffer.length) {
+            if (attempt === 0) await delay(250);
+            continue;
+          }
+          let binary = '';
+          for (let offset = 0; offset < buffer.length; offset += 8192) {
+            binary += String.fromCharCode(...buffer.subarray(offset, offset + 8192));
+          }
+          const data = `data:${contentType || 'image/jpeg'};base64,${btoa(binary)}`;
+          debugLog('cover-source', {
+            source,
+            from: source === playableSource ? 'playable' : 'row-or-player',
+            length: data.length,
+            attempt: attempt + 1,
+          });
+          return data;
+        } catch (error) {
+          debugLog('cover-read-error', { source, message: error?.message || String(error), attempt: attempt + 1 });
+          if (attempt === 0) await delay(250);
         }
-        const data = `data:${response.headers.get('content-type') || 'image/jpeg'};base64,${btoa(binary)}`;
-        debugLog('cover-source', { source, from: imageSource ? 'row-or-player' : 'playable', length: data.length });
-        return data;
       }
-    } catch (error) {
-      debugLog('cover-read-error', { source, message: error?.message || String(error) });
     }
-    if (image?.complete && image.naturalWidth && image.naturalHeight) {
+    const canUseDomFallback = imageSource && (!playableSource || imageSource === playableSource);
+    if (canUseDomFallback && image?.complete && image.naturalWidth && image.naturalHeight) {
       try {
         const canvas = document.createElement('canvas');
         canvas.width = image.naturalWidth;
         canvas.height = image.naturalHeight;
         canvas.getContext('2d').drawImage(image, 0, 0);
         const data = canvas.toDataURL('image/jpeg', 0.92);
-        debugLog('cover-source', { source, from: 'canvas', length: data.length });
+        debugLog('cover-source', { source: imageSource, from: 'canvas', length: data.length });
         return data;
       } catch (error) {
-        debugLog('cover-canvas-read-error', { source, message: error?.message || String(error) });
+        debugLog('cover-canvas-read-error', { source: imageSource, message: error?.message || String(error) });
       }
     }
-    debugLog('cover-missing', { source, playable: summarizePlayable(playable), row: describeElement(row) });
+    debugLog('cover-missing', {
+      playableSource: Boolean(playableSource),
+      imageSource: Boolean(imageSource),
+      playable: summarizePlayable(playable),
+      row: describeElement(row),
+    });
     return '';
   }
 
