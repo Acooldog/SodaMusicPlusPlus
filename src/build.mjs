@@ -16,9 +16,14 @@ if (!runtimePaths.length) throw new Error('No runtime chunks found in src/entry.
 
 await mkdir(buildDir, { recursive: true });
 const runtimeSource = (await Promise.all(runtimePaths.map(file => readFile(file, 'utf8')))).join('\n');
-if (!runtimeSource.includes(`const version = '${pluginVersion}';`)) {
-  throw new Error(`Runtime version does not match package.json: ${pluginVersion}`);
+const runtimeVersionPattern = /const version = '[^']*';/;
+if (!runtimeVersionPattern.test(runtimeSource)) {
+  throw new Error('Runtime version declaration is missing');
 }
+const versionedRuntimeSource = runtimeSource.replace(
+  runtimeVersionPattern,
+  `const version = '${pluginVersion}';`,
+);
 const styleParts = [
   'soda-plugin-poc.css',
   'download.css',
@@ -45,7 +50,7 @@ const sourceImports = [
   "import { createTaskbarController } from '../src/infrastructure/taskbar-controller.js';",
   "import { createDownloadController } from '../src/presentation/download-controller.js';",
 ].join('\n');
-await writeFile(virtualEntry, `${sourceImports}\n\n(() => {\n${runtimeSource}\n})();\n`, 'utf8');
+await writeFile(virtualEntry, `${sourceImports}\n\n(() => {\n${versionedRuntimeSource}\n})();\n`, 'utf8');
 
 await build({
   entryPoints: [virtualEntry],
