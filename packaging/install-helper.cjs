@@ -80,18 +80,35 @@ function powershellLiteral(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
-function stopSodaProcesses(sodaRoot) {
+function stopSodaProcesses(sodaRoot, pluginRoot) {
   const escapedRoot = sodaRoot.replace(/'/g, "''");
+  const escapedPluginRoot = pluginRoot.replace(/'/g, "''");
+  const callerPid = process.pid;
+  const parentPid = process.ppid;
   const script = [
     `$sodaRoot = '${escapedRoot}'`,
-    '$pattern = "^" + [Regex]::Escape($sodaRoot)',
-    'Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |',
+    `$pluginRoot = '${escapedPluginRoot}'`,
+    `$callerPid = ${callerPid}`,
+    `$parentPid = ${parentPid}`,
+    '$sodaPattern = "^" + [Regex]::Escape($sodaRoot)',
+    '$pluginPattern = [Regex]::Escape($pluginRoot)',
+    '$processIds = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |',
     '  Where-Object {',
-    '    ($_.Name -in @("SodaMusic.exe", "SodaMusicLauncher.exe")) -and',
-    '    $_.ExecutablePath -match $pattern',
+    '    ($_.ProcessId -ne $PID) -and ($_.ProcessId -ne $callerPid) -and ($_.ProcessId -ne $parentPid) -and',
+    '    ((($_.Name -in @("SodaMusic.exe", "SodaMusicLauncher.exe")) -and $_.ExecutablePath -match $sodaPattern) -or',
+    '     ($_.ExecutablePath -and $_.ExecutablePath -match $pluginPattern) -or',
+    '     ($_.CommandLine -and $_.CommandLine -match $pluginPattern))',
     '  } |',
-    '  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }',
-  ].join(' ');
+    '  Select-Object -ExpandProperty ProcessId)',
+    '$processIds | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }',
+    '$remaining = @()',
+    'for ($attempt = 0; $attempt -lt 20; $attempt++) {',
+    '  $remaining = @($processIds | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })',
+    '  if ($remaining.Count -eq 0) { exit 0 }',
+    '  Start-Sleep -Milliseconds 250',
+    '}',
+    'if ($remaining.Count -gt 0) { exit 1 }',
+  ].join('\n');
   try {
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
       stdio: 'ignore',
@@ -100,6 +117,24 @@ function stopSodaProcesses(sodaRoot) {
   } catch {
     // Repacking reports a concrete error if a client process still holds main.asar.
   }
+}
+
+async function replacePath(source, target) {
+  let lastError;
+  for (let attempt = 1; attempt <= 20; attempt += 1) {
+    try {
+      fs.rmSync(target, { recursive: true, force: true });
+      fs.cpSync(source, target, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EACCES', 'EBUSY', 'EPIPE', 'EPERM', 'ENOTEMPTY'].includes(error.code) || attempt === 20) {
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  }
+  throw lastError;
 }
 
 function createPluginShortcut(pluginRoot, sodaRoot) {
@@ -124,11 +159,12 @@ function createPluginShortcut(pluginRoot, sodaRoot) {
 }
 
 async function install(sodaRoot) {
+  const pluginRoot = path.join(sodaRoot, 'QiShuiMusicPlugins');
   const launcherPath = path.join(sodaRoot, 'SodaMusicLauncher.exe');
   if (!fs.existsSync(launcherPath)) {
     throw new Error('The selected folder does not contain SodaMusicLauncher.exe');
   }
-  stopSodaProcesses(sodaRoot);
+  stopSodaProcesses(sodaRoot, pluginRoot);
   const asarPath = chooseAsar(sodaRoot);
   if (!asarPath) throw new Error('Soda Music main.asar was not found');
   const backup = `${asarPath}.qishui-backup`;
@@ -146,7 +182,6 @@ async function install(sodaRoot) {
     }
     await asar.createPackageWithOptions(temp, asarPath, {});
 
-    const pluginRoot = path.join(sodaRoot, 'QiShuiMusicPlugins');
     fs.mkdirSync(pluginRoot, { recursive: true });
     for (const name of [
       'bridge',
@@ -157,7 +192,7 @@ async function install(sodaRoot) {
       'uninstall-plugin.bat',
       'plugin-version.txt',
     ]) {
-      fs.cpSync(path.join(__dirname, name), path.join(pluginRoot, name), { recursive: true, force: true });
+      await replacePath(path.join(__dirname, name), path.join(pluginRoot, name));
     }
     createPluginShortcut(pluginRoot, sodaRoot);
     fs.writeFileSync(path.join(pluginRoot, 'install-manifest.json'), JSON.stringify({
