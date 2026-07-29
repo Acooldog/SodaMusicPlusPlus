@@ -3,6 +3,8 @@
   let batchSelectAll;
   let batchToolbar;
   let batchContext;
+  let batchSelectionScope;
+  let batchSelectedKeys = new Set();
 
   function clearBatchControls() {
     if (batchToolbar?.isConnected && batchDownloadAnchor?.isConnected) {
@@ -44,98 +46,37 @@
     });
   }
 
-  function activeNavigationText() {
-    return [...document.querySelectorAll('.nav-item.active, .nav-item.is-active, [role="tab"][aria-selected="true"]')]
-      .map(node => String(node.textContent || '').trim()).join(' ');
-  }
-
-  function normalizedNodeText(node) {
-    return String(node?.textContent || '').replace(/\s+/g, '').trim();
-  }
-
-  function findPlayAllHeading() {
-    const matches = node => /^\u64ad\u653e\u5168\u90e8/.test(normalizedNodeText(node));
-    const visible = node => {
-      const rect = node.getBoundingClientRect();
-      const style = window.getComputedStyle(node);
-      return rect.width > 0 && rect.height > 0
-        && style.display !== 'none' && style.visibility !== 'hidden';
-    };
-    const candidates = [...document.querySelectorAll(
-      'button, .button, [role="button"], [class], [data-testid], [aria-label]',
-    )].filter(node => matches(node)
-      && visible(node)
-      && !node.closest('.bottom-player, [class*="bottom-player"]'));
-    if (candidates.length) {
-      return candidates.sort((left, right) => normalizedNodeText(left).length - normalizedNodeText(right).length)[0];
-    }
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const parent = walker.currentNode.parentElement;
-      if (!matches(parent)) continue;
-      let node = parent;
-      for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
-        if (visible(node) && (node.matches('button, [role="button"], .button') || node.querySelector('.row .col.track'))) {
-          return node;
-        }
-      }
-    }
-    return undefined;
-  }
-
-  function locatePlaylistContext() {
-    if (!state.enabled) return undefined;
-    if (document.body.classList.contains('soda-plugin-download-page-open')) return undefined;
-    const heading = findPlayAllHeading();
-    if (!heading) {
-      debugLogThrottled('batch-playlist-heading-missing', {
-        navigation: activeNavigationText(),
-      }, 1600, 'batch-playlist-heading-missing');
-      return undefined;
-    }
-    const navigation = activeNavigationText();
-    if (/(?:\u5386\u53f2\u64ad\u653e|\u63a8\u8350|\u542c\u6b4c\u6a21\u5f0f|\u641c\u7d22|\u4e0b\u8f7d\u5217\u8868)/.test(navigation)) return undefined;
-    const page = heading.closest('.page') || document.querySelector('.page') || document.body;
-    const isHeaderRow = row => {
-      if (row.matches('.header, .table-header, [role="rowheader"], [class*="table-header"]')) return true;
-      if (row.querySelector('[role="columnheader"]')) return true;
-      const text = normalizedNodeText(row);
-      const labels = ['\u6b4c\u66f2', '\u6b4c\u624b', '\u4e13\u8f91', '\u65f6\u957f'];
-      return labels.filter(label => text.includes(label)).length >= 3;
-    };
-    const trackRows = scope => [...scope.querySelectorAll('.row')].filter(row => (
-      row.querySelector('.col.track')
-        && !isHeaderRow(row)
-        && !row.closest('.bottom-player, [class*="bottom-player"]')
-    ));
-    let scope = heading.closest('.playlist-header, [class*="playlist-header"], [class*="playlist-detail"], [class*="album-detail"]');
-    if (!scope) {
-      let cursor = heading.parentElement;
-      for (let depth = 0; cursor && depth < 6; depth += 1, cursor = cursor.parentElement) {
-        if (cursor.querySelector('.row .col.track')) {
-          scope = cursor;
-          break;
-        }
-      }
-    }
-    if (!scope || !page.contains(scope)) return undefined;
-    const rows = trackRows(scope);
-    if (!rows.length) {
-      debugLogThrottled('batch-playlist-rows-missing', {
-        heading: describeElement(heading),
-        scope: describeElement(scope),
-      }, 1600, 'batch-playlist-rows-missing');
-      return undefined;
-    }
-    return { heading, scope, rows };
-  }
-
   function rowChecked(row) {
-    return row.querySelector('[data-soda-plugin-batch-checkbox]')?.checked === true;
+    return batchSelectedKeys.has(batchPlayableKey(batchPlayableFromRow(row)));
   }
 
-  function selectedBatchRows() {
-    return (batchContext?.rows || []).filter(rowChecked);
+  function selectedBatchItems() {
+    const context = batchContext;
+    if (!context) return [];
+    return context.playables
+      .filter(playable => batchSelectedKeys.has(batchPlayableKey(playable)))
+      .map(playable => ({
+        playable,
+        row: batchRowForPlayable(context.rows, playable),
+      }));
+  }
+
+  function activateBatchPlayable(playable, context) {
+    return async () => {
+      const liveContext = locatePlaylistContext();
+      const liveRow = batchRowForPlayable(liveContext?.rows || [], playable);
+      const handler = liveContext?.playHandler
+        || (liveRow ? componentProp(liveRow, 'onPlay') : undefined)
+        || context?.playHandler;
+      if (typeof handler !== 'function') return false;
+      const target = liveContext?.heading || findPlayAllHeading() || document.body;
+      debugLog('batch-native-play-handler', {
+        playable: summarizePlayable(playable),
+        liveRow: describeElement(liveRow),
+      });
+      await handler(playable, { target });
+      return true;
+    };
   }
 
   function ensureBatchSelectCell(container, anchor) {
@@ -171,14 +112,19 @@
       checkbox.setAttribute('aria-label', '\u9009\u62e9\u6b4c\u66f2');
       checkbox.addEventListener('click', event => {
         event.stopPropagation();
+        const key = batchPlayableKey(batchPlayableFromRow(row));
+        if (key && checkbox.checked) batchSelectedKeys.add(key);
+        else if (key) batchSelectedKeys.delete(key);
         debugLog('batch-checkbox-change', {
           checked: checkbox.checked,
+          key,
           row: describeElement(row),
         });
       });
       checkbox.addEventListener('change', syncBatchDownloadControls);
     }
     if (checkbox.parentElement !== cell) cell.appendChild(checkbox);
+    checkbox.checked = rowChecked(row);
   }
 
   function createSelectAll() {
@@ -193,11 +139,13 @@
       batchSelectAll.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
-        (batchContext?.rows || []).forEach(row => {
-          const checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
-          if (checkbox) checkbox.checked = true;
+        (batchContext?.playables || []).forEach(playable => {
+          batchSelectedKeys.add(batchPlayableKey(playable));
         });
-        debugLog('batch-select-all-click', { rows: batchContext?.rows?.length || 0 });
+        debugLog('batch-select-all-click', {
+          visibleRows: batchContext?.rows?.length || 0,
+          totalPlayables: batchContext?.playables?.length || 0,
+        });
         syncBatchDownloadControls();
       });
       batchToolbar.insertBefore(
@@ -238,45 +186,44 @@
     button.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
-      const rows = selectedBatchRows();
+      const context = batchContext;
+      const items = selectedBatchItems();
       debugLog('batch-download-button-click', {
-        rows: rows.length,
+        selected: items.length,
         contextRows: batchContext?.rows?.length || 0,
+        contextPlayables: batchContext?.playables?.length || 0,
         disabled: button.getAttribute('aria-disabled') === 'true',
       });
-      if (!rows.length) {
+      if (!items.length) {
         showPluginToast('\u8bf7\u5148\u9009\u62e9\u8981\u4e0b\u8f7d\u7684\u6b4c\u66f2');
         return;
       }
       let started = 0;
-      rows.forEach(row => {
-        const playable = typeof playableFromBatchRow === 'function'
-          ? playableFromBatchRow(row)
-          : playableFromElement(row);
-        if (!playable) {
-          debugLog('batch-row-unidentified-on-click', { row: describeElement(row) });
-          return;
-        }
+      items.forEach(({ playable, row }) => {
         debugLog('batch-download-row', {
           row: describeElement(row),
           playable: summarizePlayable(playable),
         });
         const available = availableAudioQualityKeys(playable);
-        const quality = state.batchMode === 'highest'
-          ? bestAvailableAudioQuality(available) || state.quality
-          : state.batchQuality;
-        Promise.resolve(startDownload(playable, row, { qualityOverride: quality })).catch(error => {
+        const quality = state.batchMode === 'dom'
+          ? 'dom_adaptive'
+          : (state.batchMode === 'highest'
+            ? bestAvailableAudioQuality(available) || state.quality
+            : state.batchQuality);
+        Promise.resolve(startDownload(playable, row, {
+          qualityOverride: quality,
+          activate: activateBatchPlayable(playable, context),
+        })).catch(error => {
           debugLog('batch-download-error', { title: playable.name || '', message: error?.message || String(error) });
         });
         debugLog('batch-download-queued', { title: playable.name || '', quality });
         started += 1;
-        const checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
-        if (checkbox) checkbox.checked = false;
+        batchSelectedKeys.delete(batchPlayableKey(playable));
       });
-      if (!started && rows.length) showPluginToast('\u672a\u80fd\u8bc6\u5f53\u524d\u6b4c\u66f2');
+      if (!started && items.length) showPluginToast('\u672a\u80fd\u8bc6\u5f53\u524d\u6b4c\u66f2');
       if (started) {
         showPluginToast(`\u5df2\u52a0\u5165\u6279\u91cf\u4e0b\u8f7d\uff1a${started}\u9996`, true);
-        debugLog('batch-download-enqueue-summary', { started, selected: rows.length });
+        debugLog('batch-download-enqueue-summary', { started, selected: items.length });
       }
       syncBatchDownloadControls();
     });
@@ -288,14 +235,18 @@
   function syncBatchDownloadControls() {
     const context = locatePlaylistContext();
     if (!context) return clearBatchControls();
-    if (batchContext && batchContext.scope !== context.scope) clearBatchControls();
+    if (batchSelectionScope && batchSelectionScope !== context.scope) {
+      batchSelectedKeys = new Set();
+      clearBatchControls();
+    }
+    batchSelectionScope = context.scope;
     batchContext = context;
     clearControlsOutsideScope(context.scope);
     clearInvalidRowControls(context);
     context.rows.forEach(createCheckbox);
     createBatchButton(context);
     createSelectAll();
-    const selected = selectedBatchRows().length;
+    const selected = selectedBatchItems().length;
     if (batchDownloadButton) {
       batchDownloadButton.disabled = selected === 0;
       batchDownloadButton.setAttribute('aria-disabled', selected === 0 ? 'true' : 'false');
@@ -303,6 +254,7 @@
     debugLogThrottled('batch-controls-sync', {
       scope: describeElement(context.scope),
       rows: context.rows.length,
+      playables: context.playables.length,
       selected,
       hasButton: Boolean(batchDownloadButton),
       buttonDisabled: batchDownloadButton?.disabled ?? true,

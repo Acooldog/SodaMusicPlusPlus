@@ -1,6 +1,5 @@
 const definitions = [
   { key: 'medium', label: '\u6807\u51c6\u97f3\u8d28', aliases: ['medium', 'standard', '\u6807\u51c6', '\u6807\u51c6\u97f3\u8d28'] },
-  { key: 'higher', label: '\u9ad8\u97f3\u8d28', aliases: ['higher', '\u9ad8', '\u9ad8\u97f3\u8d28'] },
   { key: 'highest', label: '\u6781\u9ad8\u97f3\u8d28', aliases: ['highest', '\u6781\u9ad8', '\u6781\u9ad8\u97f3\u8d28'] },
   { key: 'hi_res', label: '\u5f55\u97f3\u5ba4\u97f3\u8d28', aliases: ['hi_res', 'hi-res', 'hires', 'studio', '\u5f55\u97f3\u5ba4', '\u5f55\u97f3\u5ba4\u97f3\u8d28'] },
   { key: 'lossless', label: '\u65e0\u635f\u97f3\u8d28', aliases: ['lossless', 'flac', '\u65e0\u635f', '\u65e0\u635f\u97f3\u8d28'] },
@@ -9,7 +8,7 @@ const definitions = [
 
 const definitionByKey = new Map(definitions.map(item => [item.key, item]));
 const aliasToKey = new Map(definitions.flatMap(item => item.aliases.map(alias => [alias, item.key])));
-const qualityPriority = ['hi_res', 'spatial', 'lossless', 'highest', 'higher', 'medium'];
+const qualityPriority = ['hi_res', 'spatial', 'lossless', 'highest', 'medium'];
 const cacheOnlyQualityKeys = ['adapt', 'adapt_lower', 'adapt_lowest'];
 
 export function audioQualityOrder() {

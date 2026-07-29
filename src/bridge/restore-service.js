@@ -8,7 +8,6 @@ const { fetchCoverData } = require('./cover-fetcher');
 
 const QUALITY_LABELS = {
   medium: '\u6807\u51c6\u97f3\u8d28',
-  higher: '\u9ad8\u97f3\u8d28',
   highest: '\u6781\u9ad8\u97f3\u8d28',
   hi_res: '\u5f55\u97f3\u5ba4\u97f3\u8d28',
   lossless: '\u65e0\u635f\u97f3\u8d28',
