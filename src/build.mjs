@@ -4,6 +4,11 @@ import { build } from 'esbuild';
 
 const root = process.cwd();
 const buildDir = path.join(root, 'build');
+const packageMetadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+const pluginVersion = String(packageMetadata.version || '').trim();
+if (!/^\d+\.\d+\.\d+$/.test(pluginVersion)) {
+  throw new Error('package.json must contain a semantic plugin version');
+}
 const entryManifest = await readFile(path.join(root, 'src', 'entry.js'), 'utf8');
 const runtimePaths = [...entryManifest.matchAll(/'\.\/presentation\/runtime\/([^']+\.js)'/g)]
   .map(match => path.join(root, 'src', 'presentation', 'runtime', match[1]));
@@ -11,6 +16,9 @@ if (!runtimePaths.length) throw new Error('No runtime chunks found in src/entry.
 
 await mkdir(buildDir, { recursive: true });
 const runtimeSource = (await Promise.all(runtimePaths.map(file => readFile(file, 'utf8')))).join('\n');
+if (!runtimeSource.includes(`const version = '${pluginVersion}';`)) {
+  throw new Error(`Runtime version does not match package.json: ${pluginVersion}`);
+}
 const styleParts = [
   'soda-plugin-poc.css',
   'download.css',

@@ -51,7 +51,12 @@
 ```text
 npm install
 npm run build:plugin
+npm run package:installer
 ```
+
+`npm run package:installer` 只生成 `build/QiShuiMusicPlugins-Installer.exe`。安装程序要求用户选择汽水音乐根目录，并在该目录下安装 `QiShuiMusicPlugins`。安装完成后，应通过桌面上的 `QiShuiMusicPlugins` 快捷方式启动客户端，以确保启动壳收到当前活动包对应的 `--app-path` 参数。
+
+卸载时双击 `<汽水音乐根目录>\QiShuiMusicPlugins\uninstall-plugin.bat`。该脚本会恢复安装前备份的 `main.asar`、删除插件旁加载文件和专用桌面快捷方式，最后删除 `QiShuiMusicPlugins` 目录。项目不再构建或发布独立卸载 EXE，也不再用 ZIP 包裹安装程序。
 
 构建结果位于被忽略的 `build/` 目录。构建结果不得用于商业发布、第三方客户端分发、公开服务或任何超出授权范围的用途。不要把第三方客户端安装包、修改后的客户端包或构建产物提交到仓库。
 
