@@ -90,8 +90,17 @@
     const navigation = activeNavigationText();
     if (/(?:\u5386\u53f2\u64ad\u653e|\u63a8\u8350|\u542c\u6b4c\u6a21\u5f0f|\u641c\u7d22|\u4e0b\u8f7d\u5217\u8868)/.test(navigation)) return undefined;
     const page = heading.closest('.page') || document.querySelector('.page') || document.body;
+    const isHeaderRow = row => {
+      if (row.matches('.header, .table-header, [role="rowheader"], [class*="table-header"]')) return true;
+      if (row.querySelector('[role="columnheader"]')) return true;
+      const text = normalizedNodeText(row);
+      const labels = ['\u6b4c\u66f2', '\u6b4c\u624b', '\u4e13\u8f91', '\u65f6\u957f'];
+      return labels.filter(label => text.includes(label)).length >= 3;
+    };
     const trackRows = scope => [...scope.querySelectorAll('.row')].filter(row => (
-      row.querySelector('.col.track') && !row.closest('.bottom-player, [class*="bottom-player"]')
+      row.querySelector('.col.track')
+        && !isHeaderRow(row)
+        && !row.closest('.bottom-player, [class*="bottom-player"]')
     ));
     let scope = heading.closest('.playlist-header, [class*="playlist-header"], [class*="playlist-detail"], [class*="album-detail"]');
     if (!scope) {
@@ -163,76 +172,36 @@
     if (checkbox.parentElement !== cell) cell.appendChild(checkbox);
   }
 
-  function createSelectAll(rows, scope) {
-    let header = [...scope.querySelectorAll('.header, .table-header, .row')]
-      .find(node => /歌曲|歌手|专辑|时长/.test(String(node.textContent || '')) && !rows.includes(node));
-    if (!header) {
-      header = [...scope.querySelectorAll('.header, .table-header, .row')]
-        .find(node => /\u6b4c\u66f2|\u6b4c\u624b|\u4e13\u8f91|\u65f6\u957f/.test(String(node.textContent || '')) && !rows.includes(node));
-    }
-    const nativeHeader = scope.querySelector('.row.header, .table-header');
-    if (nativeHeader) header = nativeHeader;
-    const anchor = batchDownloadButton
-      || header?.querySelector('.col.index, .index, .col.pick, [class*="index"]')
-      || [...scope.querySelectorAll('.col, [class*="header"]')]
-        .find(node => /^#?$/.test(String(node.textContent || '').trim()));
-    if (!anchor) {
-      debugLog('batch-select-all-anchor-missing', { scope: describeElement(scope) });
-      return;
-    }
-    if (!header) header = anchor.closest('.row, .header, .table-header') || anchor.parentElement;
-    const container = anchor === batchDownloadButton
-      ? anchor.parentElement
-      : anchor.closest('.row, .header, .table-header') || header;
-    const cell = ensureBatchSelectCell(container, anchor);
-    if (!cell) return;
-    const selectAllNodes = [...scope.querySelectorAll('[data-soda-plugin-batch-select-all]')];
-    const existingSelectAll = selectAllNodes.find(node => node.parentElement === cell) || selectAllNodes[0];
-    selectAllNodes.forEach(node => {
-      if (node !== existingSelectAll) node.remove();
-    });
-    if (existingSelectAll && existingSelectAll.parentElement !== cell) cell.appendChild(existingSelectAll);
-    if (existingSelectAll) batchSelectAll = existingSelectAll;
-    if (!batchSelectAll || !batchSelectAll.isConnected || batchSelectAll.parentElement !== cell) {
+  function createSelectAll() {
+    if (!batchDownloadButton?.isConnected) return;
+    if (!batchSelectAll?.isConnected || batchSelectAll.previousElementSibling !== batchDownloadButton) {
       batchSelectAll?.remove();
-      batchSelectAll = container.querySelector('[data-soda-plugin-batch-select-all]') || document.createElement('input');
-      batchSelectAll.type = 'checkbox';
-      batchSelectAll.className = 'soda-plugin-batch-checkbox soda-plugin-batch-select-all';
+      batchSelectAll = document.createElement('button');
+      batchSelectAll.type = 'button';
+      batchSelectAll.className = 'button soda-plugin-batch-select-all-button';
       batchSelectAll.setAttribute('data-soda-plugin-batch-select-all', '');
-      batchSelectAll.setAttribute('aria-label', '\u5168\u9009\u5f53\u524d\u6b4c\u5355');
+      batchSelectAll.textContent = '\u5168\u9009';
       batchSelectAll.addEventListener('click', event => {
+        event.preventDefault();
         event.stopPropagation();
-        rows.forEach(row => {
+        (batchContext?.rows || []).forEach(row => {
           const checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
-          if (checkbox) checkbox.checked = batchSelectAll.checked;
+          if (checkbox) checkbox.checked = true;
         });
+        debugLog('batch-select-all-click', { rows: batchContext?.rows?.length || 0 });
         syncBatchDownloadControls();
       });
-      cell.appendChild(batchSelectAll);
+      batchDownloadButton.parentElement?.insertBefore(
+        batchSelectAll,
+        batchDownloadButton.nextElementSibling,
+      );
     }
-    const selected = selectedBatchRows().length;
-    batchSelectAll.checked = rows.length > 0 && selected === rows.length;
-    batchSelectAll.indeterminate = selected > 0 && selected < rows.length;
   }
 
-  function locatePlaylistOverflow(context) {
-    const headingRect = context.heading.getBoundingClientRect();
-    const candidates = [...context.scope.querySelectorAll('button, .button, [role="button"], [class*="more"], [class*="ellipsis"]')]
-      .filter(node => !node.closest('.bottom-player, [class*="bottom-player"]'))
-      .filter(node => node !== context.heading)
-      .filter(node => !String(node.textContent || '').trim());
-    return candidates.filter(node => {
-      const rect = node.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0
-        && rect.top >= headingRect.top - 28
-        && rect.top <= headingRect.bottom + 28
-        && rect.left > headingRect.right - 20;
-    }).sort((left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left)[0];
-  }
-
-  function createBatchButton(anchor, context) {
-    if (!anchor) return clearBatchControls();
-    if (batchDownloadButton && batchDownloadButton.isConnected && batchDownloadAnchor === anchor) return;
+  function createBatchButton(context) {
+    const anchor = context?.heading;
+    if (!anchor?.parentElement) return clearBatchControls();
+    if (batchDownloadButton?.isConnected && batchDownloadAnchor === anchor) return;
     batchDownloadButton?.remove();
     const button = document.createElement('button');
     button.type = 'button';
@@ -286,11 +255,7 @@
       }
       syncBatchDownloadControls();
     });
-    if (anchor === context.heading) {
-      anchor.parentElement?.insertBefore(button, anchor.nextElementSibling);
-    } else {
-      anchor.parentElement?.insertBefore(button, anchor);
-    }
+    anchor.parentElement.insertBefore(button, anchor.nextElementSibling);
     batchDownloadButton = button;
     batchDownloadAnchor = anchor;
   }
@@ -303,8 +268,8 @@
     clearControlsOutsideScope(context.scope);
     clearInvalidRowControls(context);
     context.rows.forEach(createCheckbox);
-    createBatchButton(locatePlaylistOverflow(context) || context.heading, context);
-    createSelectAll(context.rows, context.scope);
+    createBatchButton(context);
+    createSelectAll();
     const selected = selectedBatchRows().length;
     if (batchDownloadButton) {
       batchDownloadButton.disabled = selected === 0;

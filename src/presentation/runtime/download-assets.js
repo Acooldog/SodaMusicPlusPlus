@@ -60,12 +60,18 @@
 
   async function getCoverData(playable, row) {
     const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
-    const image = row?.querySelector('img[src], img[currentSrc]')
-      || (!row && (player?.querySelector('img[src], img[currentSrc]')
-        || document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')));
-    const imageSource = image?.currentSrc || image?.src || '';
+    const expectedTitle = cleanSongText(playable?.name || '');
+    const playerTitle = cleanSongText(playableFromPlayer(player)?.name || '');
+    const playerMatches = Boolean(expectedTitle && playerTitle && expectedTitle === playerTitle);
+    const rowImage = row?.querySelector('img[src], img[currentSrc]');
+    const playerImage = playerMatches ? player?.querySelector('img[src], img[currentSrc]') : undefined;
+    const fallbackImage = !row && !playerImage
+      ? document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')
+      : undefined;
+    const images = [rowImage, playerImage, fallbackImage].filter(Boolean);
+    const imageSources = images.map(image => image.currentSrc || image.src || '').filter(Boolean);
     const playableSource = coverUrl(playable, 1024) || '';
-    const sources = [...new Set([playableSource, imageSource].filter(Boolean))];
+    const sources = [...new Set([playableSource, ...imageSources].filter(Boolean))];
     for (const source of sources) {
       if (source.startsWith('data:image/')) return source;
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -101,8 +107,9 @@
         }
       }
     }
-    const canUseDomFallback = imageSource && (!playableSource || imageSource === playableSource);
-    if (canUseDomFallback && image?.complete && image.naturalWidth && image.naturalHeight) {
+    for (const image of images) {
+      const imageSource = image.currentSrc || image.src || '';
+      if (!image.complete || !image.naturalWidth || !image.naturalHeight) continue;
       try {
         const canvas = document.createElement('canvas');
         canvas.width = image.naturalWidth;
@@ -117,7 +124,11 @@
     }
     debugLog('cover-missing', {
       playableSource: Boolean(playableSource),
-      imageSource: Boolean(imageSource),
+      rowImage: Boolean(rowImage),
+      playerImage: Boolean(playerImage),
+      playerMatches,
+      expectedTitle,
+      playerTitle,
       playable: summarizePlayable(playable),
       row: describeElement(row),
     });
