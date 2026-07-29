@@ -1,4 +1,4 @@
-name: 构建并发布汽水音乐插件
+name: Build and publish QiShui Music plugin
 
 on:
   workflow_dispatch:
@@ -11,79 +11,37 @@ permissions:
   contents: write
 
 concurrency:
-  group: qishui-package-${{ github.ref }}
+  group: qishui-release-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  package:
+  release:
     runs-on: windows-latest
     steps:
-      - name: 拉取代码
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: 设置 Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
-      - name: 安装项目依赖
+      - name: Install dependencies
         run: npm ci
 
-      - name: 安装 Inno Setup
-        shell: pwsh
-        run: choco install innosetup --no-progress -y
-
-      - name: 下载 FFmpeg
+      - name: Download bundled FFmpeg
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile "$env:RUNNER_TEMP\ffmpeg.zip"
           Expand-Archive "$env:RUNNER_TEMP\ffmpeg.zip" -DestinationPath "$env:RUNNER_TEMP\ffmpeg" -Force
           $ffmpeg = Get-ChildItem "$env:RUNNER_TEMP\ffmpeg" -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          if (-not $ffmpeg) { throw 'FFmpeg 下载或解压失败' }
+          if (-not $ffmpeg) { throw 'FFmpeg download or extraction failed.' }
           "FFMPEG_PATH=$($ffmpeg.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: 读取插件版本
-        id: metadata
-        shell: pwsh
-        run: |
-          $version = node -p "require('./package.json').version"
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
-      - name: 构建单文件安装包
-        run: npm run package:installer
-
-      - name: 上传安装包构建产物
-        uses: actions/upload-artifact@v4
-        with:
-          name: QiShuiMusicPlugins-Installer-v${{ steps.metadata.outputs.version }}
-          path: build/QiShuiMusicPlugins-Installer.exe
-          if-no-files-found: error
-
-      - name: 发布 beta 预发行版
-        if: github.ref_name == 'beta'
-        shell: pwsh
+      - name: Semantic release
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.metadata.outputs.version }}
-        run: |
-          $tag = "v$env:VERSION-beta.${{ github.run_number }}"
-          gh release create $tag "build/QiShuiMusicPlugins-Installer.exe" --target "$env:GITHUB_SHA" --title "QiShuiMusicPlugins v$env:VERSION Beta" --notes "beta 分支自动构建的预发行安装包。仅供授权环境中的学习交流和测试，禁止商用。" --prerelease
-
-      - name: 发布 release 正式版
-        if: github.ref_name == 'release'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.metadata.outputs.version }}
-        run: |
-          $tag = "v$env:VERSION"
-          $asset = "build/QiShuiMusicPlugins-Installer.exe"
-          if (gh release view $tag 2>$null) {
-            gh release upload $tag $asset --clobber
-            gh release edit $tag --target "$env:GITHUB_SHA" --title "QiShuiMusicPlugins v$env:VERSION" --latest
-          } else {
-            gh release create $tag $asset --target "$env:GITHUB_SHA" --title "QiShuiMusicPlugins v$env:VERSION" --notes "release 分支自动构建的正式安装包。仅供授权环境中的学习交流和测试，禁止商用。" --latest
-          }
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npx semantic-release

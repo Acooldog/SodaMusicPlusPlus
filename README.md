@@ -54,7 +54,9 @@ npm run build:plugin
 npm run package:installer
 ```
 
-`npm run package:installer` 只生成 `build/QiShuiMusicPlugins-Installer.exe`。安装程序要求用户选择汽水音乐根目录，并在该目录下安装 `QiShuiMusicPlugins`。安装完成后，应通过桌面上的 `QiShuiMusicPlugins` 快捷方式启动客户端，以确保启动壳收到当前活动包对应的 `--app-path` 参数。
+`npm run package:offline` 会生成包含完整运行时、桥接和 FFmpeg 的 `build/QiShuiMusicPlugins-Offline-v版本号.zip`。解压后按照 `INSTALL.txt` 操作；卸载时按照 `UNINSTALL.txt` 操作。`npm run package:installer` 仍可生成 EXE 辅助安装器。
+
+GitHub Actions 在 `beta` 分支生成 beta 预发布版本，在 `release` 分支生成正式版本。两个流程都由 semantic-release 自动计算版本号、构建离线 ZIP 并上传到 GitHub Release。安装完成后，应通过桌面上的 `QiShuiMusicPlugins` 快捷方式启动客户端，以确保启动壳收到当前活动包对应的 `--app-path` 参数。
 
 卸载时双击 `<汽水音乐根目录>\QiShuiMusicPlugins\uninstall-plugin.bat`。该脚本会恢复安装前备份的 `main.asar`、删除插件旁加载文件和专用桌面快捷方式，最后删除 `QiShuiMusicPlugins` 目录。项目不再构建或发布独立卸载 EXE，也不再用 ZIP 包裹安装程序。
 

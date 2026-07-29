@@ -6,7 +6,7 @@ const root = process.cwd();
 const buildDir = path.join(root, 'build');
 const packageMetadata = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const pluginVersion = String(packageMetadata.version || '').trim();
-if (!/^\d+\.\d+\.\d+$/.test(pluginVersion)) {
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pluginVersion)) {
   throw new Error('package.json must contain a semantic plugin version');
 }
 const entryManifest = await readFile(path.join(root, 'src', 'entry.js'), 'utf8');
