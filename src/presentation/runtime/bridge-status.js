@@ -290,18 +290,38 @@
     return paths.find(candidate => candidate && runtime.fs.existsSync(candidate));
   }
 
+  function versionName(value) {
+    const candidate = String(value || '').trim();
+    return /^\d+(?:\.\d+)+$/.test(candidate) ? candidate : '';
+  }
+
+  function readVersionFromConfig(runtime, configPath) {
+    try {
+      const config = JSON.parse(runtime.fs.readFileSync(configPath, 'utf8'));
+      return versionName(config.cur_path || config.latestVersion);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function resolveDeviceNode(runtime, installRoot, activeExecutableDir) {
+    const launcherVersion = readVersionFromConfig(runtime, runtime.path.join(installRoot, 'launcher_config.json'));
+    const packageVersion = readVersionFromConfig(runtime, runtime.path.join(installRoot, 'Packages', 'config.json'));
+    const roots = [
+      activeExecutableDir,
+      launcherVersion ? runtime.path.join(installRoot, launcherVersion) : '',
+      packageVersion ? runtime.path.join(installRoot, 'Packages', packageVersion) : '',
+    ].filter(Boolean);
+    const candidates = roots.flatMap(root => [
+      runtime.path.join(root, 'resources', 'app.asar.unpacked', 'device.node'),
+      runtime.path.join(root, 'app.asar.unpacked', 'device.node'),
+    ]);
+    return firstExisting(runtime, candidates);
+  }
+
   function resolveRestoreRuntime(runtime) {
     const executableDir = runtime.path.dirname(runtime.process.execPath);
     const installRoot = runtime.path.resolve(executableDir, '..');
-    let packageVersion = '3.6.1';
-    try {
-      const configPath = runtime.path.join(installRoot, 'Packages', 'config.json');
-      const config = JSON.parse(runtime.fs.readFileSync(configPath, 'utf8'));
-      if (typeof config.latestVersion === 'string' && /^[0-9.]+$/.test(config.latestVersion)) {
-        packageVersion = config.latestVersion;
-      }
-    } catch (_) {}
-    const packageRoot = runtime.path.join(installRoot, 'Packages', packageVersion);
     const home = runtime.process.env.USERPROFILE || runtime.os.homedir();
     const temp = runtime.os.tmpdir();
     return {
@@ -312,9 +332,7 @@
         runtime.path.join(temp, 'qishui-lmdb-reader', 'node_modules', 'lmdb'),
         runtime.path.join(temp, 'soda-lmdb-reader', 'node_modules', 'lmdb'),
       ]),
-      device: firstExisting(runtime, [
-        runtime.path.join(packageRoot, 'app.asar.unpacked', 'device.node'),
-      ]),
+      device: resolveDeviceNode(runtime, installRoot, executableDir),
       ffmpeg: firstExisting(runtime, [
         'M:\\ffmpeg-6.0-full_build\\ffmpeg-6.0-full_build\\bin\\ffmpeg.exe',
       ]) || 'ffmpeg',
