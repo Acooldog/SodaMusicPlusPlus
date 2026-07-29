@@ -28,6 +28,9 @@ module.exports = {
     ['@semantic-release/npm', { npmPublish: false }],
     ['@semantic-release/exec', { prepareCmd: 'npm run package:offline' }],
     ['@semantic-release/github', {
+      successComment: false,
+      failComment: false,
+      failTitle: false,
       assets: [
         {
           path: 'build/QiShuiMusicPlugins-Offline-v*.zip',
