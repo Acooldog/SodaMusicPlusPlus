@@ -30,19 +30,18 @@ module.exports = {
     ['@semantic-release/github', {
       assets: [
         {
-          path: 'build/QiShuiMusicPlugins-Offline-v${nextRelease.version}.zip',
-          label: '汽水音乐插件离线安装包',
-          name: 'QiShuiMusicPlugins-Offline-v${nextRelease.version}.zip',
+          path: 'build/QiShuiMusicPlugins-Offline-v*.zip',
+          label: 'Offline package',
         },
         {
           path: 'packaging/INSTALL.txt',
-          label: '安装教程',
-          name: 'QiShuiMusicPlugins-安装教程.txt',
+          label: 'Install instructions',
+          name: 'QiShuiMusicPlugins-INSTALL.txt',
         },
         {
           path: 'packaging/UNINSTALL.txt',
-          label: '卸载教程',
-          name: 'QiShuiMusicPlugins-卸载教程.txt',
+          label: 'Uninstall instructions',
+          name: 'QiShuiMusicPlugins-UNINSTALL.txt',
         },
       ],
     }],
