@@ -62,13 +62,18 @@
     const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
     const expectedTitle = cleanSongText(playable?.name || '');
     const playerTitle = cleanSongText(playableFromPlayer(player)?.name || '');
-    const playerMatches = Boolean(expectedTitle && playerTitle && expectedTitle === playerTitle);
+    const playerMatches = Boolean(expectedTitle && playerTitle && (
+      expectedTitle === playerTitle
+      || expectedTitle.includes(playerTitle)
+      || playerTitle.includes(expectedTitle)
+    ));
     const rowImage = row?.querySelector('img[src], img[currentSrc]');
     const playerImage = playerMatches ? player?.querySelector('img[src], img[currentSrc]') : undefined;
+    const lyricsCover = visibleLyricsHost() ? visibleCoverElement(visibleLyricsHost()) : undefined;
     const fallbackImage = !row && !playerImage
       ? document.querySelector('img[src][class*="cover"], img[currentSrc][class*="cover"]')
       : undefined;
-    const images = [rowImage, playerImage, fallbackImage].filter(Boolean);
+    const images = [lyricsCover, rowImage, playerImage, fallbackImage].filter(Boolean);
     const imageSources = images.map(image => image.currentSrc || image.src || '').filter(Boolean);
     const playableSource = coverUrl(playable, 1024) || '';
     const sources = [...new Set([playableSource, ...imageSources].filter(Boolean))];
@@ -76,7 +81,14 @@
       if (source.startsWith('data:image/')) return source;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
-          const response = await fetch(source);
+          const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+          const timeout = controller ? window.setTimeout(() => controller.abort(), 5000) : undefined;
+          let response;
+          try {
+            response = await fetch(source, controller ? { signal: controller.signal } : undefined);
+          } finally {
+            if (timeout) window.clearTimeout(timeout);
+          }
           const contentType = response.headers.get('content-type') || '';
           const isErrorPayload = /^(?:text\/|application\/(?:json|html))/i.test(contentType);
           if (!response.ok || isErrorPayload) {
@@ -126,6 +138,7 @@
       playableSource: Boolean(playableSource),
       rowImage: Boolean(rowImage),
       playerImage: Boolean(playerImage),
+      lyricsCover: Boolean(lyricsCover),
       playerMatches,
       expectedTitle,
       playerTitle,
@@ -133,6 +146,18 @@
       row: describeElement(row),
     });
     return '';
+  }
+
+  function downloadCoverSource(playable, row) {
+    const host = visibleLyricsHost();
+    const lyricsCover = host ? visibleCoverElement(host) : undefined;
+    const rowImage = row?.querySelector('img[src], img[currentSrc]');
+    const player = document.querySelector('.bottom-player, [class*="bottom-player"]');
+    const playerImage = player?.querySelector('img[src], img[currentSrc]');
+    const source = [lyricsCover, rowImage, playerImage]
+      .map(image => image?.currentSrc || image?.src || '')
+      .find(value => /^https?:\/\//i.test(value));
+    return source || coverUrl(playable, 1024) || '';
   }
 
   function lyricsTextFromValue(value, seen = new Set(), depth = 0) {

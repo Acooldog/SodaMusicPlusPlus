@@ -7,6 +7,7 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
       const stored = JSON.parse(storage.getItem(key) || '{}');
       if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return { ...defaults };
       const storedQuality = normalizeAudioQuality(stored.quality);
+      const storedBatchQuality = normalizeAudioQuality(stored.batchQuality);
       return {
         enabled: stored.enabled === true,
         devTools: stored.devTools === true,
@@ -15,7 +16,11 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
         outputFormat: normalizeAudioFormat(stored.outputFormat || defaults.outputFormat),
         concurrency: Math.max(1, Math.min(8, Number(stored.concurrency) || Number(defaults.concurrency) || 3)),
         batchMode: stored.batchMode === 'specified' ? 'specified' : (defaults.batchMode || 'highest'),
+        batchQuality: typeof storedBatchQuality === 'string' && qualityLabels[storedBatchQuality]
+          ? storedBatchQuality
+          : defaults.batchQuality,
         fallbackStrategy: stored.fallbackStrategy === 'adaptive' ? 'adaptive' : (defaults.fallbackStrategy || 'highest'),
+        qualityMode: stored.qualityMode === 'specified' ? 'specified' : (defaults.qualityMode || 'dom'),
         quality: typeof storedQuality === 'string' && qualityLabels[storedQuality]
           ? storedQuality
           : defaults.quality,
@@ -39,7 +44,9 @@ export function createSettingsStore(storage, key, defaults, qualityLabels = {}) 
           outputFormat: normalizeAudioFormat(value.outputFormat),
           concurrency: Math.max(1, Math.min(8, Number(value.concurrency) || 3)),
           batchMode: value.batchMode === 'specified' ? 'specified' : 'highest',
+          batchQuality: normalizeAudioQuality(value.batchQuality),
           fallbackStrategy: value.fallbackStrategy === 'adaptive' ? 'adaptive' : 'highest',
+          qualityMode: value.qualityMode === 'specified' ? 'specified' : 'dom',
           quality: value.quality,
         directory: value.directory,
       }));

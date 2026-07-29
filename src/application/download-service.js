@@ -39,10 +39,13 @@ export function createDownloadApplicationService(deps) {
       const availableQualities = deps.availableQualityKeys
         ? deps.availableQualityKeys(playable)
         : (Array.isArray(playable.bit_rates) ? deps.qualityOptions(playable).map(option => option.key) : []);
-      const requestedQuality = deps.normalizeQuality(qualityOverride || deps.state.quality);
-      const qualityCandidates = (deps.qualityFallbackChain
+      const adaptiveQuality = !qualityOverride && deps.state.qualityMode === 'dom';
+      const requestedQuality = adaptiveQuality
+        ? 'dom_adaptive'
+        : deps.normalizeQuality(qualityOverride || deps.state.quality);
+      const qualityCandidates = (adaptiveQuality ? ['dom_adaptive'] : (deps.qualityFallbackChain
         ? deps.qualityFallbackChain(availableQualities, requestedQuality, deps.state.fallbackStrategy)
-        : [requestedQuality]).filter(Boolean);
+        : [requestedQuality])).filter(Boolean);
       deps.log('quality-plan', {
         jobId,
         title,
@@ -77,8 +80,8 @@ export function createDownloadApplicationService(deps) {
       deps.render();
       deps.notify(`\u6b63\u5728\u4e0b\u8f7d\uff1a${title}`);
       let lyricsText = '';
-      let coverData = await deps.getCoverData?.(playable, row) || '';
-      if (coverData) deps.update(jobId, { coverData });
+      let coverData = '';
+      let coverSource = '';
       let attemptedQuality = selectedQuality;
       let finalError;
       for (let index = 0; index < qualityCandidates.length; index += 1) {
@@ -96,8 +99,17 @@ export function createDownloadApplicationService(deps) {
             available: availableQualities,
           });
           const result = await serializeNativeTask(jobId, async () => {
-            await deps.cache.prepare(playable, row, attemptedQuality);
-            if (!coverData) {
+            const cacheResult = await deps.cache.prepare(playable, row, attemptedQuality);
+            const effectiveQuality = deps.normalizeQuality(cacheResult?.quality || attemptedQuality);
+            if (effectiveQuality !== attemptedQuality) {
+              deps.log('dom-quality-resolved', { jobId, requested: attemptedQuality, resolved: effectiveQuality });
+              attemptedQuality = effectiveQuality;
+              deps.update(jobId, { quality: effectiveQuality, phase: `\u6b63\u5728\u4e0b\u8f7d${deps.qualityLabels[effectiveQuality] || effectiveQuality}` });
+            }
+            const resolvedCoverSource = deps.getCoverUrl?.(playable, row)
+              || deps.coverUrl?.(playable, 1024) || '';
+            if (/^https?:\/\//i.test(resolvedCoverSource)) coverSource = resolvedCoverSource;
+            if (!coverData && !coverSource) {
               coverData = await deps.getCoverData?.(playable, row) || '';
               if (coverData) deps.update(jobId, { coverData });
               deps.log(coverData ? 'cover-retry-success' : 'cover-retry-missing', {
@@ -133,7 +145,7 @@ export function createDownloadApplicationService(deps) {
               title,
               artist,
               album,
-              cover: playable.cover_url || '',
+              coverUrl: coverSource,
               lyricsEnabled: deps.state.lyricsDownload,
               lyricsText,
               coverData,

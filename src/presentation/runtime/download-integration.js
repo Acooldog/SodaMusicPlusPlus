@@ -24,6 +24,8 @@
         bridgeReady: () => isLocalBridgeRunning(),
         getLyrics: currentLyricsText,
         getCoverData,
+        getCoverUrl: downloadCoverSource,
+        coverUrl,
         bridge: createBridgeClient(bridge),
         cache: createNativeCacheGateway(prepareNativeCache),
       });
@@ -113,11 +115,14 @@
     });
     bind('quality', event => {
       event.stopPropagation();
-      openChoiceMenu(event.currentTarget, qualityOptions(lastPlayable), state.quality, key => {
-        state.quality = key;
+      const options = [{ key: 'dom', label: 'DOM \u81ea\u9002\u5e94\u6a21\u5f0f' }, ...qualityOptions(lastPlayable)];
+      const selected = state.qualityMode === 'dom' ? 'dom' : state.quality;
+      openChoiceMenu(event.currentTarget, options, selected, key => {
+        state.qualityMode = key === 'dom' ? 'dom' : 'specified';
+        if (key !== 'dom') state.quality = key;
         saveState();
         updateSettingValues(section);
-        showPluginToast(`\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${qualityLabels[key] || key}`, true);
+        showPluginToast(`\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${key === 'dom' ? 'DOM \u81ea\u9002\u5e94\u6a21\u5f0f' : (qualityLabels[key] || key)}`, true);
       });
     });
     bind('format', event => {
@@ -165,6 +170,15 @@
         saveState();
         updateSettingValues(section);
         showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28'}`, true);
+      });
+    });
+    bind('batchQuality', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, qualityOptions(), state.batchQuality, key => {
+        state.batchQuality = key;
+        saveState();
+        updateSettingValues(section);
+        showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u6307\u5b9a\u97f3\u8d28\u5df2\u8bbe\u4e3a${qualityLabels[key] || key}`, true);
       });
     });
     bind('fallbackStrategy', event => {

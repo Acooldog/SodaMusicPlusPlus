@@ -47,12 +47,13 @@
     card.append(
       createRow('enabled', '\u4e0b\u8f7d\u97f3\u4e50', state.enabled ? '\u5f00\u542f' : '\u5173\u95ed'),
       createRow('bridge', '\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5', bridgeStatusLabel()),
-      createRow('quality', '\u9009\u62e9\u4e0b\u8f7d\u97f3\u8d28', qualityLabels[state.quality] || state.quality),
+      createRow('quality', '\u9009\u62e9\u4e0b\u8f7d\u97f3\u8d28', state.qualityMode === 'dom' ? 'DOM \u81ea\u9002\u5e94\u6a21\u5f0f' : (qualityLabels[state.quality] || state.quality)),
       createRow('format', '\u6307\u5b9a\u8f93\u51fa\u97f3\u9891\u683c\u5f0f', audioFormatLabel(state.outputFormat)),
       createRow('directory', '\u8bbe\u7f6e\u4e0b\u8f7d\u76ee\u5f55', state.directory),
       createRow('lyrics', '\u662f\u5426\u5f00\u542f\u6b4c\u8bcd\u6587\u4ef6\u4e0b\u8f7d', state.lyricsDownload ? '\u5f00\u542f' : '\u5173\u95ed'),
       createRow('concurrency', '\u4e0b\u8f7d\u5e76\u53d1\u6570', `${state.concurrency}`),
       createRow('batchMode', '\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28', state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)'),
+      createRow('batchQuality', '\u6279\u91cf\u4e0b\u8f7d\u6307\u5b9a\u97f3\u8d28', qualityLabels[state.batchQuality] || state.batchQuality),
       createRow('fallbackStrategy', '\u6307\u5b9a\u97f3\u8d28\u4e0d\u5b58\u5728\u65f6', state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)'),
     );
     section.append(title, card);
@@ -131,6 +132,7 @@
     const devtools = section.querySelector('[data-soda-plugin-value-devtools]');
     const concurrency = section.querySelector('[data-soda-plugin-value-concurrency]');
     const batchMode = section.querySelector('[data-soda-plugin-value-batchMode]');
+    const batchQuality = section.querySelector('[data-soda-plugin-value-batchQuality]');
     const fallbackStrategy = section.querySelector('[data-soda-plugin-value-fallbackStrategy]');
     const versionValue = section.querySelector('[data-soda-plugin-value-version]');
     const lyricTheme = section.querySelector('[data-soda-plugin-value-lyricTheme]');
@@ -144,12 +146,13 @@
     const rhythmEffect = section.querySelector('[data-soda-plugin-value-rhythmEffect]');
     if (enabled) enabled.textContent = state.enabled ? '\u5f00\u542f' : '\u5173\u95ed';
     if (bridge) bridge.textContent = bridgeStatusLabel();
-    if (quality) quality.textContent = qualityLabels[state.quality] || state.quality;
+    if (quality) quality.textContent = state.qualityMode === 'dom' ? 'DOM \u81ea\u9002\u5e94\u6a21\u5f0f' : (qualityLabels[state.quality] || state.quality);
     if (format) format.textContent = audioFormatLabel(state.outputFormat);
     if (directory) directory.textContent = state.directory;
     if (lyrics) lyrics.textContent = state.lyricsDownload ? '\u5f00\u542f' : '\u5173\u95ed';
     if (concurrency) concurrency.textContent = `${state.concurrency}`;
     if (batchMode) batchMode.textContent = state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)';
+    if (batchQuality) batchQuality.textContent = qualityLabels[state.batchQuality] || state.batchQuality;
     if (fallbackStrategy) fallbackStrategy.textContent = state.fallbackStrategy === 'adaptive' ? '\u81ea\u9002\u5e94' : '\u4e0b\u8f7d\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)';
     if (versionValue) versionValue.textContent = version;
     if (lyricTheme) lyricTheme.textContent = visualSettings.lyricTheme === 'native' ? '\u6c7d\u6c34\u539f\u751f' : '\u7c92\u5b50\u6b4c\u8bcd';

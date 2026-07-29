@@ -1,4 +1,4 @@
-  const version = '1.3.1';
+  const version = '1.3.2';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -27,7 +27,9 @@
     outputFormat: 'source',
     concurrency: 3,
     batchMode: 'highest',
+    batchQuality: 'highest',
     fallbackStrategy: 'highest',
+    qualityMode: 'dom',
   };
   const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
   const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
@@ -86,7 +88,9 @@
     outputFormat: audioFormatDefaults.outputFormat,
     concurrency: audioFormatDefaults.concurrency,
     batchMode: audioFormatDefaults.batchMode,
+    batchQuality: audioFormatDefaults.batchQuality,
     fallbackStrategy: audioFormatDefaults.fallbackStrategy,
+    qualityMode: audioFormatDefaults.qualityMode,
     quality: 'highest',
     directory: 'C:/QiShuiDownload',
   }, qualityLabels);

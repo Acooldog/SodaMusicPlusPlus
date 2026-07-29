@@ -19,6 +19,57 @@ function nativePlayerElement() {
   return document.querySelector('.bottom-player, [class*="bottom-player"]');
 }
 
+function nativePlayerCoverTarget(allowHidden = false) {
+  const player = nativePlayerElement();
+  if (!player) return undefined;
+  const image = [...player.querySelectorAll('img[src], img[currentSrc]')]
+    .filter(node => {
+      const rect = node.getBoundingClientRect();
+      const style = window.getComputedStyle(node);
+      return allowHidden || (rect.width >= 28 && rect.height >= 28
+        && style.display !== 'none' && style.visibility !== 'hidden');
+    })
+    .sort((left, right) => left.getBoundingClientRect().left - right.getBoundingClientRect().left)[0];
+  return image?.closest('button, [role="button"], [class*="cover"]') || image;
+}
+
+async function leaveNativeLyricsPage() {
+  if (!visibleLyricsHost()) return true;
+  const target = nativePlayerCoverTarget(true);
+  if (!target) return false;
+  debugLog('native-lyrics-leave-click', { target: describeElement(target) });
+  target.click();
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    await delay(100);
+    if (!visibleLyricsHost()) {
+      debugLog('native-lyrics-leave-confirmed', { attempt: attempt + 1 });
+      return true;
+    }
+  }
+  debugLog('native-lyrics-leave-timeout', { target: describeElement(target) });
+  return false;
+}
+
+async function enterNativeLyricsPage() {
+  if (visibleLyricsHost()) return true;
+  const target = nativePlayerCoverTarget();
+  if (!target) {
+    debugLog('native-lyrics-enter-unavailable', { player: describeElement(nativePlayerElement()) });
+    return false;
+  }
+  debugLog('native-lyrics-enter-click', { target: describeElement(target) });
+  target.click();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await delay(100);
+    if (visibleLyricsHost()) {
+      debugLog('native-lyrics-enter-confirmed', { attempt: attempt + 1 });
+      return true;
+    }
+  }
+  debugLog('native-lyrics-enter-timeout', { target: describeElement(target) });
+  return false;
+}
+
 function nativeCurrentPlayable(expectedTitle = '') {
   const player = nativePlayerElement();
   if (!player) return undefined;
@@ -54,7 +105,51 @@ function nativePlayCandidates(row) {
   });
 }
 
+function nativeQualityFromDom() {
+  const player = nativePlayerElement();
+  if (!player) return '';
+  const labels = new Set(Object.keys(qualityLabels));
+  const candidates = [...player.querySelectorAll('button, [role="button"], span, div')]
+    .map(node => ({
+      node,
+      text: cleanSongText(node.textContent || '').replace(/\s+/g, ''),
+      rect: node.getBoundingClientRect(),
+    }))
+    .filter(item => item.text && item.rect.width > 0 && item.rect.height > 0)
+    .map(item => ({ ...item, quality: normalizeAudioQuality(item.text) }))
+    .filter(item => labels.has(item.quality));
+  const effect = [...player.querySelectorAll('button, [role="button"], span, div')]
+    .map(node => ({ node, text: cleanSongText(node.textContent || '').replace(/\s+/g, ''), rect: node.getBoundingClientRect() }))
+    .filter(item => item.text === '\u97f3\u6548' && item.rect.width > 0 && item.rect.height > 0)
+    .sort((left, right) => left.rect.width - right.rect.width)[0];
+  const ordered = effect
+    ? candidates.filter(item => item.rect.right <= effect.rect.left + 8)
+      .sort((left, right) => Math.abs(effect.rect.left - left.rect.right) - Math.abs(effect.rect.left - right.rect.right))
+    : candidates.sort((left, right) => right.rect.left - left.rect.left);
+  const selected = ordered[0];
+  debugLog('native-quality-dom-read', {
+    quality: selected?.quality || '',
+    label: selected?.text || '',
+    effect: describeElement(effect?.node),
+    candidateCount: candidates.length,
+  });
+  return selected?.quality || '';
+}
+
+function resolveNativePlaybackRow(playable, row) {
+  if (row?.isConnected) return row;
+  const expectedTitle = nativePlaybackTitle(playable?.name);
+  if (!expectedTitle) return row;
+  return [...document.querySelectorAll('.row')].find(candidate => {
+    if (!candidate.querySelector('.col.track')) return false;
+    const title = candidate.querySelector('.col.track .name, .col.track [class*="name"], .col.track')?.textContent;
+    return nativePlaybackTitleMatches(expectedTitle, title);
+  }) || row;
+}
+
 async function activateNativePlayback(playable, row) {
+  if (!row?.isConnected && visibleLyricsHost()) await leaveNativeLyricsPage();
+  row = resolveNativePlaybackRow(playable, row);
   const expectedTitle = cleanSongText(playable?.name || '');
   const before = nativeCurrentPlayable(expectedTitle);
   const beforeTitle = cleanSongText(before?.name || '');
@@ -124,22 +219,26 @@ async function prepareNativeCache(playable, row, quality) {
   const current = await activateNativePlayback(playable, row);
   const playerConfirmed = Boolean(current && nativePlaybackTitleMatches(playable.name, current.name));
   if (current && playableIdentity(current)) Object.assign(playable, current);
-  requestNativeQuality(quality);
+  const adaptive = quality === 'dom_adaptive';
+  const resolvedQuality = adaptive ? nativeQualityFromDom() || 'highest' : quality;
+  if (!adaptive) requestNativeQuality(resolvedQuality);
   await delay(500);
+  await enterNativeLyricsPage();
   requestNativeCacheResume(playable);
   await delay(2500);
   requestNativeCacheResume(playable);
   debugLog('native-cache-quality-result', {
     trackId: playableIdentity(playable),
-    quality,
+    quality: resolvedQuality,
     selected: true,
-    mode: 'native-player-set-quality',
+    mode: adaptive ? 'native-player-dom-quality' : 'native-player-set-quality',
   });
   await delay(1500);
   debugLog('native-cache-ready', {
     title: cleanSongText(playable.name),
-    quality,
+    quality: resolvedQuality,
     elapsedMs: Date.now() - startedAt,
     playerConfirmed,
   });
+  return { quality: resolvedQuality };
 }
