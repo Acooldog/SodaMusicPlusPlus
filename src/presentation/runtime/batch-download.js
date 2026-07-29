@@ -14,6 +14,30 @@
     batchContext = undefined;
   }
 
+  function clearControlsOutsideScope(scope) {
+    if (!scope) return;
+    document.querySelectorAll(
+      '[data-soda-plugin-batch-checkbox], [data-soda-plugin-batch-select-all], '
+        + '[data-soda-plugin-batch-select-cell], [data-soda-plugin-batch-download]',
+    ).forEach(node => {
+      if (!scope.contains(node)) node.remove();
+    });
+  }
+
+  function clearInvalidRowControls(context) {
+    const validRows = new Set(context.rows);
+    context.scope.querySelectorAll('[data-soda-plugin-batch-checkbox]').forEach(node => {
+      const row = node.closest('.row');
+      if (!row || !validRows.has(row)) node.remove();
+    });
+    context.scope.querySelectorAll('[data-soda-plugin-batch-select-cell]').forEach(node => {
+      const row = node.closest('.row');
+      const inBatchToolbar = batchDownloadButton?.isConnected
+        && node.parentElement === batchDownloadButton.parentElement;
+      if (!inBatchToolbar && (!row || !validRows.has(row))) node.remove();
+    });
+  }
+
   function activeNavigationText() {
     return [...document.querySelectorAll('.nav-item.active, .nav-item.is-active, [role="tab"][aria-selected="true"]')]
       .map(node => String(node.textContent || '').trim()).join(' ');
@@ -114,11 +138,13 @@
   }
 
   function createCheckbox(row) {
-    const anchor = row.querySelector('.col.pick, .col.index, .index') || row.firstElementChild;
+    const anchor = row.querySelector('.col.index, .index, .col.pick') || row.firstElementChild;
     if (!anchor) return;
     const cell = ensureBatchSelectCell(row, anchor);
     if (!cell) return;
-    let checkbox = row.querySelector('[data-soda-plugin-batch-checkbox]');
+    const checkboxes = [...row.querySelectorAll('[data-soda-plugin-batch-checkbox]')];
+    checkboxes.slice(1).forEach(node => node.remove());
+    let checkbox = checkboxes[0];
     if (!checkbox) {
       checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
@@ -131,8 +157,8 @@
           checked: checkbox.checked,
           row: describeElement(row),
         });
-        syncBatchDownloadControls();
       });
+      checkbox.addEventListener('change', syncBatchDownloadControls);
     }
     if (checkbox.parentElement !== cell) cell.appendChild(checkbox);
   }
@@ -146,7 +172,8 @@
     }
     const nativeHeader = scope.querySelector('.row.header, .table-header');
     if (nativeHeader) header = nativeHeader;
-    const anchor = header?.querySelector('.col.pick, .index, .col.index, [class*="index"]')
+    const anchor = batchDownloadButton
+      || header?.querySelector('.col.index, .index, .col.pick, [class*="index"]')
       || [...scope.querySelectorAll('.col, [class*="header"]')]
         .find(node => /^#?$/.test(String(node.textContent || '').trim()));
     if (!anchor) {
@@ -154,12 +181,21 @@
       return;
     }
     if (!header) header = anchor.closest('.row, .header, .table-header') || anchor.parentElement;
-    const container = anchor.closest('.row, .header, .table-header') || header;
+    const container = anchor === batchDownloadButton
+      ? anchor.parentElement
+      : anchor.closest('.row, .header, .table-header') || header;
     const cell = ensureBatchSelectCell(container, anchor);
     if (!cell) return;
+    const selectAllNodes = [...scope.querySelectorAll('[data-soda-plugin-batch-select-all]')];
+    const existingSelectAll = selectAllNodes.find(node => node.parentElement === cell) || selectAllNodes[0];
+    selectAllNodes.forEach(node => {
+      if (node !== existingSelectAll) node.remove();
+    });
+    if (existingSelectAll && existingSelectAll.parentElement !== cell) cell.appendChild(existingSelectAll);
+    if (existingSelectAll) batchSelectAll = existingSelectAll;
     if (!batchSelectAll || !batchSelectAll.isConnected || batchSelectAll.parentElement !== cell) {
       batchSelectAll?.remove();
-      batchSelectAll = header.querySelector('[data-soda-plugin-batch-select-all]') || document.createElement('input');
+      batchSelectAll = container.querySelector('[data-soda-plugin-batch-select-all]') || document.createElement('input');
       batchSelectAll.type = 'checkbox';
       batchSelectAll.className = 'soda-plugin-batch-checkbox soda-plugin-batch-select-all';
       batchSelectAll.setAttribute('data-soda-plugin-batch-select-all', '');
@@ -264,9 +300,11 @@
     if (!context) return clearBatchControls();
     if (batchContext && batchContext.scope !== context.scope) clearBatchControls();
     batchContext = context;
+    clearControlsOutsideScope(context.scope);
+    clearInvalidRowControls(context);
     context.rows.forEach(createCheckbox);
-    createSelectAll(context.rows, context.scope);
     createBatchButton(locatePlaylistOverflow(context) || context.heading, context);
+    createSelectAll(context.rows, context.scope);
     const selected = selectedBatchRows().length;
     if (batchDownloadButton) {
       batchDownloadButton.disabled = selected === 0;

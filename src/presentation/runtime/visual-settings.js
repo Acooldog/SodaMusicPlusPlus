@@ -7,12 +7,16 @@
 
   function stopVisualBackground() {
     if (!visualBackground) return;
-    visualBackground.pause();
+    visualBackground.pause?.();
     visualBackground.removeAttribute('src');
-    visualBackground.load();
+    visualBackground.load?.();
     visualBackground.remove();
     visualBackground = undefined;
     visualBackgroundSource = undefined;
+  }
+
+  function backgroundMediaKind(path) {
+    return /\.(?:mp4|webm|mov|m4v|avi|wmv|mkv)$/i.test(String(path || '')) ? 'video' : 'image';
   }
 
   function syncVisualBackground() {
@@ -25,28 +29,51 @@
       stopVisualBackground();
       return;
     }
-    if (!visualBackground) {
-      visualBackground = document.createElement('video');
+    const kind = backgroundMediaKind(visualSettings.backgroundPath);
+    const expectedTag = kind === 'video' ? 'VIDEO' : 'IMG';
+    if (!visualBackground || visualBackground.tagName !== expectedTag) {
+      stopVisualBackground();
+      visualBackground = document.createElement(kind);
       visualBackground.className = 'soda-plugin-mineradio-background';
-      visualBackground.muted = true;
-      visualBackground.loop = true;
-      visualBackground.autoplay = true;
-      visualBackground.playsInline = true;
-      visualBackground.preload = 'auto';
       visualBackground.setAttribute('aria-hidden', 'true');
+      if (kind === 'video') {
+        visualBackground.muted = true;
+        visualBackground.loop = true;
+        visualBackground.autoplay = true;
+        visualBackground.playsInline = true;
+        visualBackground.preload = 'auto';
+      } else {
+        visualBackground.alt = '';
+        visualBackground.draggable = false;
+      }
+      visualBackground.addEventListener(kind === 'video' ? 'loadeddata' : 'load', () => {
+        debugLog('visual-background-loaded', {
+          kind,
+          source: visualBackgroundSource,
+        });
+      });
+      visualBackground.addEventListener('error', event => {
+        debugLog('visual-background-load-error', {
+          kind,
+          source: visualBackgroundSource,
+          message: event?.message || 'media load failed',
+        });
+      });
       document.body.appendChild(visualBackground);
     }
     visualBackground.style.setProperty('--soda-plugin-background-blur', `${visualSettings.backgroundBlur}px`);
-    visualBackground.poster = localPathToFileUrl(visualWallpaperPreviewPath);
     if (visualBackgroundSource !== source) {
       visualBackgroundSource = source;
+      if (kind === 'video') visualBackground.poster = localPathToFileUrl(visualWallpaperPreviewPath);
       visualBackground.src = source;
-      visualBackground.load();
-      debugLog('visual-background-source', { source });
+      visualBackground.load?.();
+      debugLog('visual-background-source', { kind, source });
     }
-    visualBackground.play().catch(error => {
-      debugLog('visual-background-play-error', { message: String(error?.message || error) });
-    });
+    if (kind === 'video') {
+      visualBackground.play().catch(error => {
+        debugLog('visual-background-play-error', { message: String(error?.message || error), source });
+      });
+    }
   }
 
   function syncNativeLyricsBackdrop(host = visibleLyricsHost()) {

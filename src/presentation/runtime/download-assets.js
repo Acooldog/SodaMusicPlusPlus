@@ -249,7 +249,12 @@
       updateSettingValues(section);
       if (visualDrawer?.backgroundPath) visualDrawer.backgroundPath.value = result.path;
       syncVisualBackground();
-      debugLog('custom-background-selected', { path: result.path, name: result.name || '' });
+      debugLog('custom-background-selected', {
+        path: result.path,
+        name: result.name || '',
+        kind: backgroundMediaKind(result.path),
+      });
+      debugLog('custom-background-switch-success', { path: result.path });
       showPluginToast('\u81ea\u5b9a\u4e49\u80cc\u666f\u5df2\u66f4\u65b0', true);
     } catch (error) {
       debugLog('custom-background-select-error', { message: error?.message || String(error) });
