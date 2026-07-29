@@ -80,6 +80,23 @@ function powershellLiteral(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 
+function injectPluginIntoMainHtml(root) {
+  const mainHtmlPath = path.join(root, 'main.html');
+  if (!fs.existsSync(mainHtmlPath)) throw new Error('Soda Music main.html was not found');
+  let mainHtml = fs.readFileSync(mainHtmlPath, 'utf8');
+  const tags = [];
+  if (!mainHtml.includes('soda-plugin-poc.css')) {
+    tags.push('    <link rel="stylesheet" href="./assets/soda-plugin-poc.css">');
+  }
+  if (!mainHtml.includes('soda-plugin-poc.js')) {
+    tags.push('    <script src="./assets/soda-plugin-poc.js"></script>');
+  }
+  if (!tags.length) return;
+  if (!mainHtml.includes('</head>')) throw new Error('Soda Music main.html has no </head> marker');
+  mainHtml = mainHtml.replace('</head>', `${tags.join('\n')}\n  </head>`);
+  fs.writeFileSync(mainHtmlPath, mainHtml, 'utf8');
+}
+
 function stopSodaProcesses(sodaRoot, pluginRoot) {
   const escapedRoot = sodaRoot.replace(/'/g, "''");
   const escapedPluginRoot = pluginRoot.replace(/'/g, "''");
@@ -176,6 +193,7 @@ async function install(sodaRoot) {
     fs.mkdirSync(assets, { recursive: true });
     fs.copyFileSync(path.join(__dirname, 'soda-plugin-poc.js'), path.join(assets, 'soda-plugin-poc.js'));
     fs.copyFileSync(path.join(__dirname, 'soda-plugin-poc.css'), path.join(assets, 'soda-plugin-poc.css'));
+    injectPluginIntoMainHtml(temp);
     const versionRoot = packageRoot(asarPath);
     for (const name of fs.readdirSync(__dirname).filter(value => value.startsWith('soda-plugin-'))) {
       fs.copyFileSync(path.join(__dirname, name), path.join(versionRoot, name));
