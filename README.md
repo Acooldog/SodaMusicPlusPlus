@@ -1,4 +1,17 @@
-# QiShuiMusicPlugins｜汽水音乐本地界面学习交流项目（非官方，禁止商用）
+# SodaMusicPlusPlus｜汽水音乐本地界面学习交流项目（非官方，禁止商用）
+
+<p align="center">
+  <img src="./SodaMusic-logo-black-gold.png" alt="SodaMusicPlusPlus Logo" width="180">
+</p>
+
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0%20%2B%20Non--Commercial-C9A227?style=flat-square" alt="GPL-3.0 plus Non-Commercial"></a>
+  <img src="https://img.shields.io/badge/Project-SodaMusicPlusPlus-111111?style=flat-square" alt="SodaMusicPlusPlus project">
+  <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square" alt="Windows platform">
+  <img src="https://img.shields.io/badge/Status-Learning%20%26%20Research-6B7280?style=flat-square" alt="Learning and research">
+</p>
+
+> 本项目当前暂定名为 **SodaMusicPlusPlus**，仅用于授权环境中的学习、研究和非公开测试。
 
 > **仅供学习交流，禁止商用。**
 
