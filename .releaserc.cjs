@@ -12,6 +12,7 @@ module.exports = {
         { type: 'test', release: false },
         { type: 'chore', release: false },
         { type: 'ci', release: false },
+        { message: '*新增*', release: 'minor' },
         { message: '新增*', release: 'minor' },
         { message: '增加*', release: 'minor' },
         { message: 'feat*', release: 'minor' },
