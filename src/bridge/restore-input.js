@@ -57,6 +57,9 @@ function normalizeRestoreInput(input) {
   const coverData = typeof input.coverData === 'string' && input.coverData.startsWith('data:image/')
     ? input.coverData.slice(0, 8 * 1024 * 1024)
     : '';
+  const coverUrl = typeof input.coverUrl === 'string' && /^https?:\/\//i.test(input.coverUrl)
+    ? input.coverUrl.slice(0, 4096)
+    : '';
   if (!trackId && !title && !artist && !album) {
     throw new Error('trackId or metadata is required');
   }
@@ -77,6 +80,7 @@ function normalizeRestoreInput(input) {
     waitMs,
     emitWaiting,
     coverData,
+    coverUrl,
   };
 }
 

@@ -1,15 +1,14 @@
 const definitions = [
-  { key: 'medium', label: '\u6807\u51c6\u97f3\u8d28', aliases: ['medium', 'standard'] },
-  { key: 'higher', label: '\u9ad8\u97f3\u8d28', aliases: ['higher'] },
-  { key: 'highest', label: '\u6781\u9ad8\u97f3\u8d28', aliases: ['highest'] },
-  { key: 'hi_res', label: '\u5f55\u97f3\u5ba4\u97f3\u8d28', aliases: ['hi_res', 'hi-res', 'hires', 'studio'] },
-  { key: 'lossless', label: '\u65e0\u635f\u97f3\u8d28', aliases: ['lossless', 'flac'] },
-  { key: 'spatial', label: '\u8d85\u6e05\u5168\u666f\u58f0', aliases: ['spatial', 'panorama', 'surround'] },
+  { key: 'medium', label: '\u6807\u51c6\u97f3\u8d28', aliases: ['medium', 'standard', '\u6807\u51c6', '\u6807\u51c6\u97f3\u8d28'] },
+  { key: 'highest', label: '\u6781\u9ad8\u97f3\u8d28', aliases: ['highest', '\u6781\u9ad8', '\u6781\u9ad8\u97f3\u8d28'] },
+  { key: 'hi_res', label: '\u5f55\u97f3\u5ba4\u97f3\u8d28', aliases: ['hi_res', 'hi-res', 'hires', 'studio', '\u5f55\u97f3\u5ba4', '\u5f55\u97f3\u5ba4\u97f3\u8d28'] },
+  { key: 'lossless', label: '\u65e0\u635f\u97f3\u8d28', aliases: ['lossless', 'flac', '\u65e0\u635f', '\u65e0\u635f\u97f3\u8d28'] },
+  { key: 'spatial', label: '\u8d85\u6e05\u5168\u666f\u58f0', aliases: ['spatial', 'panorama', 'surround', '\u8d85\u6e05\u5168\u666f\u58f0'] },
 ];
 
 const definitionByKey = new Map(definitions.map(item => [item.key, item]));
 const aliasToKey = new Map(definitions.flatMap(item => item.aliases.map(alias => [alias, item.key])));
-const qualityPriority = ['hi_res', 'spatial', 'lossless', 'highest', 'higher', 'medium'];
+const qualityPriority = ['hi_res', 'spatial', 'lossless', 'highest', 'medium'];
 const cacheOnlyQualityKeys = ['adapt', 'adapt_lower', 'adapt_lowest'];
 
 export function audioQualityOrder() {
@@ -79,7 +78,12 @@ export function qualityFallbackChain(keys = [], requested = '', strategy = 'high
     ...cacheOnlyQualityKeys.filter(key => available.includes(key)),
   ];
   const normalizedRequested = normalizeAudioQuality(requested);
-  if (!normalizedRequested || !ordered.includes(normalizedRequested)) return ordered;
+  if (!normalizedRequested) return ordered;
+  if (!ordered.includes(normalizedRequested)) {
+    return definitionByKey.has(normalizedRequested)
+      ? [normalizedRequested, ...ordered]
+      : ordered;
+  }
   const start = ordered.indexOf(normalizedRequested);
   if (strategy === 'adaptive' && available.includes('adapt')) {
     return ['adapt', ...ordered.filter(key => key !== 'adapt')];

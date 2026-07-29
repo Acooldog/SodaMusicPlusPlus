@@ -60,6 +60,30 @@ function removePluginShortcut() {
   });
 }
 
+function removePluginAssetsFrom(root) {
+  if (!root || !fs.existsSync(root)) return 0;
+  let removed = 0;
+  for (const name of fs.readdirSync(root)) {
+    if (!name.startsWith('soda-plugin-')) continue;
+    fs.rmSync(path.join(root, name), { recursive: true, force: true });
+    removed += 1;
+  }
+  return removed;
+}
+
+function cleanupPluginAssets(sodaRoot, manifestVersionRoot) {
+  const roots = new Set([manifestVersionRoot]);
+  for (const parent of [sodaRoot, path.join(sodaRoot, 'Packages')]) {
+    if (!fs.existsSync(parent)) continue;
+    for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+      if (entry.isDirectory()) roots.add(path.join(parent, entry.name));
+    }
+  }
+  let removed = 0;
+  for (const root of roots) removed += removePluginAssetsFrom(root);
+  return removed;
+}
+
 async function uninstall(sodaRoot) {
   const pluginRoot = path.join(sodaRoot, 'QiShuiMusicPlugins');
   const manifestPath = path.join(pluginRoot, 'install-manifest.json');
@@ -70,11 +94,11 @@ async function uninstall(sodaRoot) {
 
   stopPluginProcesses(sodaRoot, pluginRoot);
   fs.copyFileSync(manifest.backup, manifest.asarPath);
-  fs.rmSync(manifest.backup, { force: true });
-  if (fs.existsSync(manifest.versionRoot)) {
-    for (const name of fs.readdirSync(manifest.versionRoot).filter(value => value.startsWith('soda-plugin-'))) {
-      fs.rmSync(path.join(manifest.versionRoot, name), { force: true });
-    }
+  try {
+    fs.rmSync(manifest.backup, { force: true });
+  } finally {
+    const removedAssets = cleanupPluginAssets(sodaRoot, manifest.versionRoot);
+    console.log(`Removed plugin sidecar files: ${removedAssets}`);
   }
   if (manifest.shortcutName === 'QiShuiMusicPlugins.lnk') removePluginShortcut();
   console.log(`Uninstalled from: ${sodaRoot}`);

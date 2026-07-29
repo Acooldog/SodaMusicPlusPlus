@@ -4,10 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const { friendlyRestoreError, normalizeRestoreInput } = require('./restore-input');
+const { fetchCoverData } = require('./cover-fetcher');
 
 const QUALITY_LABELS = {
   medium: '\u6807\u51c6\u97f3\u8d28',
-  higher: '\u9ad8\u97f3\u8d28',
   highest: '\u6781\u9ad8\u97f3\u8d28',
   hi_res: '\u5f55\u97f3\u5ba4\u97f3\u8d28',
   lossless: '\u65e0\u635f\u97f3\u8d28',
@@ -24,7 +24,7 @@ const FORMAT_SETTINGS = {
 };
 
 class RestoreService {
-  constructor({ runtime, events, logger, filesystem = fs, pathModule = path, spawnProcess = spawn, spawnSyncProcess = spawnSync, processExecPath = process.execPath, timeoutMs = 180000 } = {}) {
+  constructor({ runtime, events, logger, filesystem = fs, pathModule = path, spawnProcess = spawn, spawnSyncProcess = spawnSync, coverFetcher = fetchCoverData, processExecPath = process.execPath, timeoutMs = 180000 } = {}) {
     this.runtime = runtime;
     this.events = events;
     this.logger = logger || (() => {});
@@ -32,12 +32,19 @@ class RestoreService {
     this.path = pathModule;
     this.spawn = spawnProcess;
     this.spawnSync = spawnSyncProcess;
+    this.coverFetcher = coverFetcher;
     this.processExecPath = processExecPath;
     this.timeoutMs = timeoutMs;
   }
 
   restore(input, jobId) {
     const normalized = normalizeRestoreInput(input);
+    const coverTask = !normalized.coverData && normalized.coverUrl
+      ? this.coverFetcher(normalized.coverUrl).catch(error => {
+        this.logger('cover-fetch-failed', { jobId, url: normalized.coverUrl, message: error?.message || String(error) });
+        return '';
+      })
+      : Promise.resolve(normalized.coverData);
     this.logger('restore-start', { jobId, ...normalized });
     this.events.publish('download-started', input, jobId, {
       status: 'downloading',
@@ -129,7 +136,7 @@ class RestoreService {
         this.logger('restore-process-error', { jobId, message: error?.message || String(error) });
         reject(error);
       });
-      child.once('close', code => {
+      child.once('close', async code => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -138,6 +145,8 @@ class RestoreService {
         let result;
         try { result = lines.length ? JSON.parse(lines[lines.length - 1]) : undefined; } catch (_) {}
         if (code === 0 && result?.ok !== false) {
+          normalized.coverData = await coverTask;
+          if (normalized.coverData) this.logger('cover-fetch-finished', { jobId, url: normalized.coverUrl });
           const output = this.finalizeOutput(result?.output || '', normalized, result || {});
           const lyrics = normalized.lyricsEnabled && normalized.lyricsText
             ? this.writeLyrics(normalized, output)

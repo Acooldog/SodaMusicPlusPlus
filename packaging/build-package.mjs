@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -14,8 +14,11 @@ const metadata = JSON.parse(await readFile(path.join(projectRoot, 'package.json'
 const pluginVersion = String(metadata.version || '').trim();
 const restoreScriptSource = path.join(packagingRoot, 'bridge', 'restore_cache.js');
 const ffmpegSource = process.env.FFMPEG_PATH || 'M:/ffmpeg-6.0-full_build/ffmpeg-6.0-full_build/bin/ffmpeg.exe';
+const disclaimerFile = path.join(packagingRoot, 'disclaimer.txt');
+const userAgreementFile = path.join(packagingRoot, 'user-agreement.txt');
+const offlineOnly = process.argv.includes('--offline');
 
-if (!/^\d+\.\d+\.\d+$/.test(pluginVersion)) {
+if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pluginVersion)) {
   throw new Error('package.json must contain a semantic plugin version');
 }
 
@@ -27,12 +30,30 @@ await rm(stage, { recursive: true, force: true });
 await mkdir(bridgeStage, { recursive: true });
 await mkdir(toolsStage, { recursive: true });
 
+const bridgeFiles = [
+  'cover-fetcher.js',
+  'entry.js',
+  'events.js',
+  'http-server.js',
+  'logger.js',
+  'restore-input.js',
+  'restore-service.js',
+  'runtime.js',
+];
+const sourceBridgeFiles = (await readdir(path.join(projectRoot, 'src', 'bridge'), { withFileTypes: true }))
+  .filter(entry => entry.isFile() && entry.name.endsWith('.js'))
+  .map(entry => entry.name);
+const missingBridgeFiles = sourceBridgeFiles.filter(file => !bridgeFiles.includes(file));
+if (missingBridgeFiles.length) {
+  throw new Error(`Bridge package manifest is missing: ${missingBridgeFiles.join(', ')}`);
+}
+
 await cp(path.join(buildRoot, 'soda-plugin-poc.js'), path.join(stage, 'soda-plugin-poc.js'));
 await cp(path.join(buildRoot, 'soda-plugin-poc.css'), path.join(stage, 'soda-plugin-poc.css'));
 for (const file of ['qishui-start-bridge.vbs', 'qishui-shortcut-launcher.vbs']) {
   await cp(path.join(projectRoot, file), path.join(stage, file));
 }
-for (const file of ['entry.js', 'events.js', 'http-server.js', 'logger.js', 'restore-input.js', 'restore-service.js', 'runtime.js']) {
+for (const file of bridgeFiles) {
   await cp(path.join(projectRoot, 'src', 'bridge', file), path.join(bridgeStage, file));
 }
 if (!existsSync(restoreScriptSource)) {
@@ -76,6 +97,8 @@ for (const file of [
   'uninstall-helper.cjs',
   'QiShuiMusicPlugins-Install.ps1',
   'run-install.cmd',
+  'INSTALL.txt',
+  'UNINSTALL.txt',
 ]) {
   await cp(path.join(packagingRoot, file), path.join(stage, file));
 }
@@ -107,6 +130,22 @@ for (const file of staleArtifacts) {
   await removeLegacyArtifact(file);
 }
 
+function powershellValue(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+const offlinePackage = path.join(buildRoot, `QiShuiMusicPlugins-Offline-v${pluginVersion}.zip`);
+await removeLegacyArtifact(path.basename(offlinePackage));
+execFileSync('powershell.exe', [
+  '-NoProfile',
+  '-NonInteractive',
+  '-Command',
+  `Compress-Archive -Path ${powershellValue(path.join(stage, '*'))} -DestinationPath ${powershellValue(offlinePackage)} -Force`,
+], { stdio: 'inherit' });
+if (!existsSync(offlinePackage)) throw new Error(`Offline package was not created: ${offlinePackage}`);
+console.log(`Offline package created: ${offlinePackage}`);
+if (offlineOnly) process.exit(0);
+
 function innoValue(value) {
   return value.replace(/"/g, '""');
 }
@@ -114,9 +153,18 @@ function innoValue(value) {
 const installer = path.join(buildRoot, 'QiShuiMusicPlugins-Installer.exe');
 const scriptPath = path.join(buildRoot, 'QiShuiMusicPlugins-Installer.iss');
 const tempPackage = '{tmp}\\QiShuiMusicPlugins-package';
-const installerScript = `[Setup]\nAppId=QiShuiMusicPlugins\nAppName=QiShuiMusicPlugins Installer\nAppVersion=${pluginVersion}\nVersionInfoVersion=${pluginVersion}.0\nVersionInfoProductVersion=${pluginVersion}\nDefaultDirName={tmp}\\QiShuiMusicPluginsInstaller\nDisableDirPage=yes\nDisableProgramGroupPage=yes\nDisableReadyPage=yes\nUninstallable=no\nPrivilegesRequired=lowest\nOutputDir=${innoValue(buildRoot)}\nOutputBaseFilename=QiShuiMusicPlugins-Installer\nCompression=lzma2/max\nSolidCompression=yes\nWizardStyle=modern\n\n[Files]\nSource: "${innoValue(stage)}\\*"; DestDir: "${tempPackage}"; Flags: recursesubdirs ignoreversion\n\n[Run]\nFilename: "${tempPackage}\\run-install.cmd"; WorkingDir: "${tempPackage}"; Flags: waituntilterminated\n`;
+const installerScript = `[Setup]\nAppId=QiShuiMusicPlugins\nAppName=QiShuiMusicPlugins Installer\nAppVersion=${pluginVersion}\nVersionInfoVersion=${pluginVersion}.0\nVersionInfoProductVersion=${pluginVersion}\nDefaultDirName={code:GetDefaultSodaRoot}\nAppendDefaultDirName=no\nDisableDirPage=no\nDirText=请选择汽水音乐安装根目录（目录中必须包含 SodaMusicLauncher.exe）\nDisableProgramGroupPage=yes\nDisableReadyPage=yes\nCreateAppDir=yes\nUninstallable=no\nPrivilegesRequired=lowest\nLicenseFile="${innoValue(disclaimerFile)}"\nOutputDir=${innoValue(buildRoot)}\nOutputBaseFilename=QiShuiMusicPlugins-Installer\nCompression=lzma2/max\nSolidCompression=yes\nWizardStyle=modern\n\n[Files]\nSource: "${innoValue(stage)}\\*"; DestDir: "${tempPackage}"; Flags: recursesubdirs ignoreversion\n\n[Run]\nFilename: "${tempPackage}\\run-install.cmd"; Parameters: """{app}"""; WorkingDir: "${tempPackage}"; Flags: waituntilterminated\n\n[Code]\nvar\n  UserAgreementPage: TInputOptionWizardPage;\n\nfunction GetDefaultSodaRoot(Param: String): String;\nbegin\n  if DirExists('M:\\\\Soda Music') then\n    Result := 'M:\\\\Soda Music'\n  else\n    Result := ExpandConstant('{autopf}\\\\Soda Music');\nend;\n\nprocedure InitializeWizard;\nbegin\n  UserAgreementPage := CreateInputOptionPage(wpWelcome, '用户协议', '请阅读并同意用户协议', '继续安装前必须同意以下条款：', False, True);\n  UserAgreementPage.Add('我已阅读并同意用户协议');\nend;\n\nfunction NextButtonClick(CurPageID: Integer): Boolean;\nbegin\n  Result := True;\n  if (CurPageID = UserAgreementPage.ID) and not UserAgreementPage.Values[0] then begin\n    MsgBox('请先勾选同意用户协议。', mbInformation, MB_OK);\n    Result := False;\n  end;\nend;\n`;
 
-await writeFile(scriptPath, installerScript, 'ascii');
+const singleCodeInstallerScript = installerScript
+  .replace(/\nDirText=[^\r\n]*/g, '')
+  .replace(
+    `PrivilegesRequired=lowest\nLicenseFile="${innoValue(disclaimerFile)}"\nOutputDir=`,
+    `PrivilegesRequired=lowest\nLicenseFile="${innoValue(disclaimerFile)}"\nInfoBeforeFile="${innoValue(userAgreementFile)}"\nOutputDir=`,
+  )
+  .replace('DefaultDirName={code:GetDefaultSodaRoot}', 'DefaultDirName=M:/Soda Music')
+  .replace(/function GetDefaultSodaRoot\(Param: String\): String;\n.*?end;\n\nprocedure InitializeWizard;/s, 'procedure InitializeWizard;');
+
+await writeFile(scriptPath, `\uFEFF${singleCodeInstallerScript}`, 'utf8');
 await rm(installer, { force: true });
 execFileSync('ISCC.exe', [scriptPath], { stdio: 'inherit' });
 if (!existsSync(installer)) throw new Error(`Inno Setup did not create: ${installer}`);

@@ -24,6 +24,8 @@
         bridgeReady: () => isLocalBridgeRunning(),
         getLyrics: currentLyricsText,
         getCoverData,
+        getCoverUrl: downloadCoverSource,
+        coverUrl,
         bridge: createBridgeClient(bridge),
         cache: createNativeCacheGateway(prepareNativeCache),
       });
@@ -113,20 +115,14 @@
     });
     bind('quality', event => {
       event.stopPropagation();
-      openChoiceMenu(event.currentTarget, qualityOptions(lastPlayable), state.quality, key => {
-        state.quality = key;
+      const options = [{ key: 'dom', label: 'DOM \u81ea\u9002\u5e94\u6a21\u5f0f' }, ...qualityOptions(lastPlayable)];
+      const selected = state.qualityMode === 'dom' ? 'dom' : state.quality;
+      openChoiceMenu(event.currentTarget, options, selected, key => {
+        state.qualityMode = key === 'dom' ? 'dom' : 'specified';
+        if (key !== 'dom') state.quality = key;
         saveState();
         updateSettingValues(section);
-        showPluginToast(`\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${qualityLabels[key] || key}`, true);
-      });
-    });
-    bind('format', event => {
-      event.stopPropagation();
-      openChoiceMenu(event.currentTarget, audioFormatOptions(), state.outputFormat, key => {
-        state.outputFormat = normalizeAudioFormat(key);
-        saveState();
-        updateSettingValues(section);
-        showPluginToast(`\u8f93\u51fa\u97f3\u9891\u683c\u5f0f\u5df2\u8bbe\u4e3a${audioFormatLabel(state.outputFormat)}`, true);
+        showPluginToast(`\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${key === 'dom' ? 'DOM \u81ea\u9002\u5e94\u6a21\u5f0f' : (qualityLabels[key] || key)}`, true);
       });
     });
     bind('directory', event => {
@@ -145,26 +141,26 @@
         showPluginToast(`\u6b4c\u8bcd\u6587\u4ef6\u4e0b\u8f7d\u5df2${state.lyricsDownload ? '\u5f00\u542f' : '\u5173\u95ed'}`, true);
       });
     });
-    bind('concurrency', event => {
-      event.stopPropagation();
-      openChoiceMenu(event.currentTarget, Array.from({ length: 8 }, (_, index) => ({ key: String(index + 1), label: `${index + 1} \u5e76\u53d1` })), String(state.concurrency), key => {
-        state.concurrency = Math.max(1, Math.min(8, Number(key) || 3));
-        saveState();
-        updateSettingValues(section);
-        getDownloadApplication().setConcurrency?.(state.concurrency);
-        showPluginToast(`\u4e0b\u8f7d\u5e76\u53d1\u5df2\u8bbe\u4e3a${state.concurrency}`, true);
-      });
-    });
     bind('batchMode', event => {
       event.stopPropagation();
       openChoiceMenu(event.currentTarget, [
         { key: 'highest', label: '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28 (\u63a8\u8350)' },
+        { key: 'dom', label: 'DOM \u81ea\u9002\u5e94\u97f3\u8d28' },
         { key: 'specified', label: '\u6307\u5b9a\u97f3\u8d28' },
       ], state.batchMode, key => {
-        state.batchMode = key === 'specified' ? 'specified' : 'highest';
+        state.batchMode = ['highest', 'dom', 'specified'].includes(key) ? key : 'highest';
         saveState();
         updateSettingValues(section);
-        showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${state.batchMode === 'specified' ? '\u6307\u5b9a\u97f3\u8d28' : '\u6bcf\u9996\u6b4c\u6700\u9ad8\u97f3\u8d28'}`, true);
+        showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u97f3\u8d28\u5df2\u8bbe\u4e3a${batchQualityModeLabel()}`, true);
+      });
+    });
+    bind('batchQuality', event => {
+      event.stopPropagation();
+      openChoiceMenu(event.currentTarget, qualityOptions(), state.batchQuality, key => {
+        state.batchQuality = key;
+        saveState();
+        updateSettingValues(section);
+        showPluginToast(`\u6279\u91cf\u4e0b\u8f7d\u6307\u5b9a\u97f3\u8d28\u5df2\u8bbe\u4e3a${qualityLabels[key] || key}`, true);
       });
     });
     bind('fallbackStrategy', event => {

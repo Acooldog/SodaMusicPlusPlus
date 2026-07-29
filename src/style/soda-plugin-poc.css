@@ -187,14 +187,27 @@
   padding: 0 !important;
 }
 
-.soda-plugin-batch-select-all {
-  flex: 0 0 auto;
-  margin: 0 4px;
+.soda-plugin-batch-toolbar {
+  display: flex !important;
+  width: max-content !important;
+  max-width: 100%;
+  align-items: center !important;
+  flex-flow: row nowrap !important;
+  gap: 8px;
 }
 
-.soda-plugin-batch-download-button {
+.soda-plugin-batch-toolbar > * {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  margin: 0 !important;
+}
+
+.soda-plugin-batch-download-button,
+.soda-plugin-batch-select-all-button {
+  width: auto !important;
+  flex: 0 0 auto !important;
   min-height: 32px;
-  margin-right: 8px;
+  margin: 0;
   padding: 0 12px;
   border: 0;
   border-radius: 6px;
@@ -204,7 +217,8 @@
   cursor: pointer;
 }
 
-.soda-plugin-batch-download-button:hover:not([aria-disabled="true"]) {
+.soda-plugin-batch-download-button:hover:not([aria-disabled="true"]),
+.soda-plugin-batch-select-all-button:hover {
   background: rgba(255, 255, 255, 0.2);
 }
 

@@ -1,7 +1,7 @@
-export function createDownloadScheduler({ concurrency = 3, run, onChange } = {}) {
+export function createDownloadScheduler({ concurrency = 1, run, onChange } = {}) {
   const queue = [];
   let active = 0;
-  let limit = Math.max(1, Math.min(8, Number(concurrency) || 3));
+  const limit = Math.max(1, Math.min(8, Number(concurrency) || 1));
   let paused = false;
 
   function pump() {
@@ -30,11 +30,6 @@ export function createDownloadScheduler({ concurrency = 3, run, onChange } = {})
         onChange?.({ active, queued: queue.length, limit });
         pump();
       });
-    },
-    setConcurrency(value) {
-      limit = Math.max(1, Math.min(8, Number(value) || 3));
-      pump();
-      onChange?.({ active, queued: queue.length, limit });
     },
     pause() {
       paused = true;

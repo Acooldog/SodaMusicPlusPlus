@@ -1,4 +1,4 @@
-  const version = '1.3.0';
+  const version = '1.4.0';
   const sectionMarker = 'data-soda-plugin-poc';
   const navMarker = 'data-soda-plugin-poc-nav';
   const rowMarker = 'data-soda-plugin-row';
@@ -24,10 +24,17 @@
   const qualityOrder = audioQualityOrder();
   const qualityLabels = audioQualityLabelMap();
   const audioFormatDefaults = {
-    outputFormat: 'source',
-    concurrency: 3,
     batchMode: 'highest',
+    batchQuality: 'highest',
     fallbackStrategy: 'highest',
+    qualityMode: 'dom',
+    qualityFormats: {
+      medium: 'source',
+      highest: 'source',
+      lossless: 'source',
+      spatial: 'source',
+      hi_res: 'source',
+    },
   };
   const visualModeStorageKey = 'soda-plugin-visual-mode-v1';
   const visualSettingsStorageKey = 'soda-plugin-visual-settings-v1';
@@ -83,10 +90,11 @@
     devTools: false,
     lyricsDownload: false,
     fullscreenBeta: false,
-    outputFormat: audioFormatDefaults.outputFormat,
-    concurrency: audioFormatDefaults.concurrency,
     batchMode: audioFormatDefaults.batchMode,
+    batchQuality: audioFormatDefaults.batchQuality,
     fallbackStrategy: audioFormatDefaults.fallbackStrategy,
+    qualityMode: audioFormatDefaults.qualityMode,
+    qualityFormats: audioFormatDefaults.qualityFormats,
     quality: 'highest',
     directory: 'C:/QiShuiDownload',
   }, qualityLabels);
