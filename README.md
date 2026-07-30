@@ -1,5 +1,9 @@
 # SodaMusicPlusPlus｜汽水音乐本地界面学习交流项目（非官方，禁止商用）
 
+> 反馈QQ群：`154656691`，问题反馈和使用交流请加入该群。
+>
+> 项目曾用名：`QiShuiMusicPlugins`
+
 <p align="center">
   <img src="./SodaMusic-logo-black-gold.png" alt="SodaMusicPlusPlus Logo" width="180">
 </p>
