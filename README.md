@@ -13,6 +13,7 @@
   <img src="https://img.shields.io/badge/Project-SodaMusicPlusPlus-111111?style=flat-square" alt="SodaMusicPlusPlus project">
   <img src="https://img.shields.io/badge/Platform-Windows-0078D4?style=flat-square" alt="Windows platform">
   <img src="https://img.shields.io/badge/Status-Learning%20%26%20Research-6B7280?style=flat-square" alt="Learning and research">
+  <a href="https://github.com/Acooldog/SodaMusicPlusPlus/releases"><img src="https://img.shields.io/github/downloads/Acooldog/SodaMusicPlusPlus/total.svg?style=flat-square&label=total%20downloads&cacheSeconds=86400" alt="Total downloads"></a>
 </p>
 
 > 本项目当前暂定名为 **SodaMusicPlusPlus**，仅用于授权环境中的学习、研究和非公开测试。
