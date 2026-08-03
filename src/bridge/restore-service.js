@@ -67,12 +67,13 @@ class RestoreService {
       '--cache-dir', runtime.cacheDir,
       '--output-dir', normalized.outputDir,
       '--lmdb-module', runtime.lmdb,
-      '--device-node', runtime.device,
       '--quality', normalized.quality,
       '--fuzzy',
       '--wait-ms', '120000',
       '--ffmpeg', runtime.ffmpeg,
     ];
+    if (runtime.device) args.push('--device-node', runtime.device);
+    if (runtime.cacheDir) args.push('--soda-root', runtime.cacheDir);
     if (normalized.trackId) args.push('--track-id', normalized.trackId);
     for (const [name, value] of [['title', normalized.title], ['artist', normalized.artist], ['album', normalized.album]]) {
       if (value) args.push(`--${name}`, value);
