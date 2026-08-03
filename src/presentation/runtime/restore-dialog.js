@@ -84,14 +84,23 @@
         input.remove();
         resolve(result);
       };
-      const onFocus = () => window.setTimeout(() => {
-        const selected = input.files?.[0]?.path;
-        finish(selected ? { canceled: false, path: selected } : { canceled: true });
-      }, 250);
-      input.addEventListener('change', () => {
-        const selected = input.files?.[0]?.path;
-        finish(selected ? { canceled: false, path: selected } : { canceled: true });
-      }, { once: true });
+      const resolvePath = () => {
+        const first = input.files?.[0];
+        if (!first?.path) return { canceled: true };
+        const rel = first.webkitRelativePath || '';
+        if (rel) {
+          // webkitRelativePath 是相对所选目录的路径（如 "封面/a.jpg"），
+          // 从完整文件路径中剥掉这些层，即可还原用户真正选择的目录
+          let dir = first.path;
+          for (let i = 0; i < rel.split('/').length; i += 1) {
+            dir = dir.replace(/[\\/][^\\/]*$/, '');
+          }
+          if (dir) return { canceled: false, path: dir };
+        }
+        return { canceled: false, path: first.path };
+      };
+      const onFocus = () => window.setTimeout(() => finish(resolvePath()), 250);
+      input.addEventListener('change', () => finish(resolvePath()), { once: true });
       window.addEventListener('focus', onFocus, true);
       document.body.appendChild(input);
       input.click();
