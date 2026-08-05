@@ -1,0 +1,9 @@
+{
+  "host": "服务器IP",
+  "port": 22,
+  "user": "root",
+  "password": "密码",
+  "remote_dir": "/www/dk_project/dk_app/navidrome/navidrome_amYe/music",
+  "scan_interval": 5,
+  "min_age_seconds": 60
+}

@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "lmdb": "^2.9.4",
+    "ssh2-sftp-client": "^9.1.0"
+  }
+}
