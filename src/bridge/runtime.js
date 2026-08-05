@@ -23,6 +23,7 @@ function createRuntimeResolver({ env = process.env, home = os.homedir(), temp = 
     } catch (_) {}
     const packageRoot = path.join(installRoot, 'Packages', packageVersion);
     return {
+      pluginRoot,
       script: firstExisting([
         path.join(pluginRoot, 'bridge', 'restore_cache.js'),
         path.join(userHome, '.codex', 'skills', 'qishui-music', 'scripts', 'restore_cache.js'),

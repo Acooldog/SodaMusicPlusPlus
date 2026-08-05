@@ -101,6 +101,38 @@
     return downloadApplication;
   }
 
+  async function runDownloadTool(toolKey) {
+    const toolNames = {
+      monitor: '\u76d1\u89c6\u4e0b\u8f7d',
+      sync: '\u540c\u6b65\u4e0a\u4f20',
+      downloadAll: '\u4e0b\u8f7d\u5168\u90e8',
+    };
+    const label = toolNames[toolKey] || toolKey || '';
+    if (!label) {
+      showPluginToast('\u672a\u77e5\u7684\u5de5\u5177\u64cd\u4f5c');
+      return;
+    }
+    try {
+      const response = await fetch(`${localBridgeUrl}/run-tool`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tool: toolKey }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || result.ok === false) {
+        throw new Error(result.error || `local bridge error ${response.status}`);
+      }
+      debugLog('download-tool-launch', { toolKey, script: result.result?.script || '' });
+      showPluginToast(`\u5df2\u542f\u52a8\u300c${label}\u300d\u7a97\u53e3`, true);
+    } catch (error) {
+      const message = error?.name === 'TypeError'
+        ? '\u4e0b\u8f7d\u5fc5\u8981\u6865\u63a5\u672a\u8fd0\u884c\uff0c\u8bf7\u5148\u5f00\u542f\u6865\u63a5'
+        : error?.message || String(error);
+      debugLog('download-tool-error', { toolKey, message });
+      showPluginToast(message);
+    }
+  }
+
   function getDownloadController() {
     if (!downloadController) {
       downloadController = createDownloadController({
@@ -118,6 +150,7 @@
         showPluginToast,
         debugLog,
         openExternalUrl,
+        runDownloadTool,
         retryRecord: record => startDownload({
           id: record.trackId || '',
           media_type: 'track',

@@ -69,8 +69,52 @@
     });
   }
 
+  function selectedFilePath(file) {
+    if (!file) return '';
+    try {
+      if (window.webUtils && typeof window.webUtils.getPathForFile === 'function') {
+        const viaWebUtils = window.webUtils.getPathForFile(file);
+        if (viaWebUtils) return viaWebUtils;
+      }
+    } catch (_) {}
+    try {
+      const runtime = getNodeRuntime();
+      const webUtils = runtime?.electron?.webUtils;
+      if (webUtils && typeof webUtils.getPathForFile === 'function') {
+        const viaWebUtils = webUtils.getPathForFile(file);
+        if (viaWebUtils) return viaWebUtils;
+      }
+    } catch (_) {}
+    return file.path || '';
+  }
+
   function chooseDirectoryFromRenderer() {
     return new Promise(resolve => {
+      const runtime = typeof getNodeRuntime === 'function' ? getNodeRuntime() : null;
+      const spawnSync = runtime?.childProcess?.spawnSync;
+      if (typeof spawnSync === 'function') {
+        try {
+          const initial = String(state.directory || '').replace(/\//g, '\\');
+          const script =
+            'Add-Type -AssemblyName System.Windows.Forms;' +
+            '$d = New-Object System.Windows.Forms.FolderBrowserDialog;' +
+            "$d.Description = '\u8bf7\u9009\u62e9\u4e0b\u8f7d\u76ee\u5f55';" +
+            '$d.ShowNewFolderButton = $true;' +
+            (initial ? "$d.SelectedPath = '" + initial.replace(/'/g, "''") + "';" : '') +
+            "if ($d.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output 'OK|' + $d.SelectedPath } else { Write-Output 'CANCELED' }";
+          const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], {
+            windowsHide: true,
+            encoding: 'utf8',
+            timeout: 60000,
+          });
+          const out = String(result?.stdout || '').trim();
+          if (out.startsWith('OK|')) {
+            const dir = out.slice(3).trim();
+            if (dir) { resolve({ canceled: false, path: dir }); return; }
+          }
+          if (out === 'CANCELED') { resolve({ canceled: true }); return; }
+        } catch (_) {}
+      }
       const input = document.createElement('input');
       input.type = 'file';
       input.setAttribute('webkitdirectory', '');
@@ -85,11 +129,11 @@
         resolve(result);
       };
       const onFocus = () => window.setTimeout(() => {
-        const selected = input.files?.[0]?.path;
+        const selected = selectedFilePath(input.files?.[0]);
         finish(selected ? { canceled: false, path: selected } : { canceled: true });
       }, 250);
       input.addEventListener('change', () => {
-        const selected = input.files?.[0]?.path;
+        const selected = selectedFilePath(input.files?.[0]);
         finish(selected ? { canceled: false, path: selected } : { canceled: true });
       }, { once: true });
       window.addEventListener('focus', onFocus, true);
@@ -119,7 +163,7 @@
 
   async function chooseDirectory() {
     try {
-      const result = await bridge(`choose-directory?defaultPath=${encodeURIComponent(state.directory)}`);
+      const result = await bridge('choose-directory', { defaultPath: state.directory });
       if (!result.canceled && result.path) {
         state.directory = result.path;
         saveState();
@@ -135,8 +179,24 @@
   function bridge(pathname, body) {
     const url = new URL(`soda-plugin://${pathname}`);
     if (url.hostname === 'choose-directory') {
-      debugLog('bridge-request', { pathname, mode: 'renderer-directory-picker' });
-      return chooseDirectoryFromRenderer();
+      debugLog('bridge-request', { pathname, mode: 'native-directory-picker', url: `${localBridgeUrl}/choose-directory` });
+      return fetch(`${localBridgeUrl}/choose-directory`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      }).then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.ok === false) {
+          throw new Error(result.error || `local bridge error ${response.status}`);
+        }
+        return result.result || result;
+      }).catch(error => {
+        if (error?.name === 'TypeError') {
+          debugLog('bridge-request', { pathname, mode: 'renderer-directory-picker' });
+          return chooseDirectoryFromRenderer();
+        }
+        throw error;
+      });
     }
     if (url.hostname === 'restore') {
       debugLog('bridge-request', { pathname, mode: 'local-loopback', url: `${localBridgeUrl}/restore` });

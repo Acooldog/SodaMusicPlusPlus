@@ -8,6 +8,8 @@ const { DownloadEventBus } = require('./events');
 const { RestoreService } = require('./restore-service');
 const { createBridgeServer } = require('./http-server');
 const { friendlyRestoreError, normalizeCacheQuality } = require('./restore-input');
+const { pickDirectory } = require('./directory-picker');
+const { createToolRunner } = require('./tool-runner');
 
 const HOST = '127.0.0.1';
 const PORT = 18765;
@@ -34,6 +36,8 @@ function createBridgeApplication({ httpModule = http, resolveRuntime = createRun
     logger,
     normalizeQuality: normalizeCacheQuality,
     friendlyError: friendlyRestoreError,
+    directoryPicker: pickDirectory,
+    toolRunner: createToolRunner({ resolveRuntime }),
   });
   const heartbeat = setInterval(() => events.heartbeat(), 15000);
   heartbeat.unref?.();

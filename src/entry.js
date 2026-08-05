@@ -24,6 +24,5 @@ export const runtimeChunks = Object.freeze([
   './presentation/runtime/playable-inspection.js',
   './presentation/runtime/playable-context.js',
   './presentation/runtime/download-integration.js',
-  './presentation/runtime/batch-download.js',
   './presentation/runtime/plugin-lifecycle.js',
 ]);

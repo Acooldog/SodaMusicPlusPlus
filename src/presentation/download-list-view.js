@@ -94,7 +94,7 @@ export function createDownloadListView(deps, getDownloads) {
     header.appendChild(title);
     const tabs = deps.document.createElement('div');
     tabs.className = 'soda-plugin-download-tabs';
-    for (const [key, label] of [['downloading', '\u6b63\u5728\u4e0b\u8f7d'], ['waiting', '\u7b49\u5f85\u7f13\u5b58'], ['completed', '\u4e0b\u8f7d\u5b8c\u6210']]) {
+    for (const [key, label] of [['downloading', '\u6b63\u5728\u4e0b\u8f7d'], ['waiting', '\u7b49\u5f85\u7f13\u5b58'], ['completed', '\u4e0b\u8f7d\u5b8c\u6210'], ['tools', '\u5de5\u5177']]) {
       const button = deps.document.createElement('button');
       button.type = 'button';
       button.className = 'soda-plugin-download-tab';
@@ -134,6 +134,23 @@ export function createDownloadListView(deps, getDownloads) {
     const list = page.querySelector('[data-soda-plugin-download-list]');
     if (!list) return;
     list.replaceChildren();
+    if (tab === 'tools') {
+      const tools = deps.document.createElement('div');
+      tools.className = 'soda-plugin-download-tools';
+      for (const [key, label] of [['monitor', '\u76d1\u89c6\u4e0b\u8f7d'], ['sync', '\u540c\u6b65\u4e0a\u4f20'], ['downloadAll', '\u4e0b\u8f7d\u5168\u90e8']]) {
+        const button = deps.document.createElement('button');
+        button.type = 'button';
+        button.className = 'soda-plugin-download-tool';
+        button.dataset.tool = key;
+        button.textContent = label;
+        button.addEventListener('click', () => {
+          deps.runDownloadTool?.(key);
+        });
+        tools.appendChild(button);
+      }
+      list.appendChild(tools);
+      return;
+    }
     const visible = getDownloads().filter(record => tab === 'completed'
       ? record.status === 'completed' : tab === 'waiting'
         ? record.status === 'waiting' : !['completed', 'waiting'].includes(record.status));

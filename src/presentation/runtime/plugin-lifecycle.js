@@ -63,7 +63,6 @@
     bindVisualSelection();
     bindNativeAudioEffectClicks();
     window.setInterval(syncDownloadMenu, 350);
-    window.setInterval(syncBatchDownloadControls, 600);
     window.setInterval(syncNativeAudioPluginBanner, 500);
     taskbarController = createTaskbarController({
       document,

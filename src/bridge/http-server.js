@@ -45,7 +45,7 @@ function readJson(request, maxBodyBytes) {
   });
 }
 
-function createBridgeServer({ httpModule, host, port, maxBodyBytes, events, restoreService, logger, normalizeQuality, friendlyError }) {
+function createBridgeServer({ httpModule, host, port, maxBodyBytes, events, restoreService, logger, normalizeQuality, friendlyError, directoryPicker, toolRunner }) {
   return httpModule.createServer(async (request, response) => {
     let input = {};
     let jobId = '';
@@ -55,6 +55,36 @@ function createBridgeServer({ httpModule, host, port, maxBodyBytes, events, rest
     }
     if (request.method === 'GET' && request.url === '/health') {
       sendJson(response, 200, { ok: true, service: 'qishui-local-bridge' });
+      return;
+    }
+    if (request.method === 'POST' && request.url === '/run-tool') {
+      if (typeof toolRunner !== 'function') {
+        sendJson(response, 400, { ok: false, error: 'tool runner is not available' });
+        return;
+      }
+      try {
+        input = await readJson(request, maxBodyBytes);
+        const result = toolRunner(String(input.tool || ''));
+        sendJson(response, 200, { ok: true, result });
+      } catch (error) {
+        logger('run-tool-failed', { tool: input.tool, message: error?.message || String(error) });
+        sendJson(response, 400, { ok: false, error: error?.message || String(error) });
+      }
+      return;
+    }
+    if (request.method === 'POST' && request.url === '/choose-directory') {
+      if (typeof directoryPicker !== 'function') {
+        sendJson(response, 400, { ok: false, error: 'directory picker is not available' });
+        return;
+      }
+      try {
+        input = await readJson(request, maxBodyBytes);
+        const picked = await directoryPicker(input);
+        sendJson(response, 200, { ok: true, result: picked });
+      } catch (error) {
+        logger('choose-directory-failed', { message: error?.message || String(error) });
+        sendJson(response, 400, { ok: false, error: error?.message || String(error) });
+      }
       return;
     }
     if (request.method === 'GET' && request.url === '/events') {
