@@ -3,11 +3,6 @@ debug/
 build/
 .vscode/
 
-# 本地测试与启动辅助文件
-tests/
-qishui-start-bridge.vbs
-qishui-shortcut-launcher.vbs
-
 # 汽水音乐缓存与恢复产物
 *.bin
 *.m4a

@@ -14,7 +14,7 @@
 ## 验证
 
 - [ ] `npm run build:plugin`
-- [ ] `node --test .\tests\*.test.js`
+- [ ] `npm test`
 - [ ] `git diff --check`
 - [ ] 已确认没有提交音频、缓存、账号信息、凭据或本地配置
 
