@@ -1,0 +1,40 @@
+# Merge gate: pull requests must keep this workflow green before merge.
+# It never closes issues automatically.
+name: Test and build check
+
+on:
+  pull_request:
+  push:
+    branches:
+      - beta
+      - release
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qishui-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build plugin
+        run: npm run build:plugin
