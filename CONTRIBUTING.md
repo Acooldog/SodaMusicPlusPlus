@@ -25,7 +25,7 @@
 
 1. 从最新的 `beta` 创建 `add/...` 或 `fix/...` 分支。
 2. 使用中文提交消息，提交只包含一个清晰的功能或修复主题。
-3. 提交前运行 `npm run build:plugin` 和 `node --test .\tests\*.test.js`。
+3. 提交前运行 `npm run build:plugin` 和 `npm test`。
 4. 检查 `git diff --check`，确认没有媒体、缓存或本地配置文件。
 5. 功能完成后创建对应的修复或新增标签，并推送分支和标签。
 

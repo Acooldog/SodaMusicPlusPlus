@@ -5,7 +5,8 @@
   "scripts": {
     "build:plugin": "node src/build.mjs",
     "package:installer": "node packaging/build-package.mjs",
-    "package:offline": "node packaging/build-package.mjs --offline"
+    "package:offline": "node packaging/build-package.mjs --offline",
+    "test": "node --test"
   },
   "devDependencies": {
     "@electron/asar": "^4.2.1",
